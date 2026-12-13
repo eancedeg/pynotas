@@ -58,7 +58,8 @@ class DialogosFalsos:
         self.opciones_vistas = opciones
         return self._responder("elegir_de_lista")
 
-    def pedir_texto(self, titulo, etiqueta):
+    def pedir_texto(self, titulo, etiqueta, inicial="", sugerencias=None):
+        self.texto_inicial, self.sugerencias = inicial, sugerencias
         return self._responder("pedir_texto")
 
     def pedir_estudiante(self, titulo, rut, apellidos, nombres):

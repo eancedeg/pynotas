@@ -56,7 +56,9 @@ class Dialogos(Protocol):
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None: ...
     def confirmar(self, titulo: str, texto: str, boton: str) -> bool: ...
     def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None: ...
-    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None: ...
+    def pedir_texto(
+        self, titulo: str, etiqueta: str, inicial: str = "", sugerencias: list[str] | None = None
+    ) -> str | None: ...  # con sugerencias: lista desplegable en la que también se escribe
     def pedir_estudiante(
         self, titulo: str, rut: str | None, apellidos: str, nombres: str
     ) -> tuple[str, str, str] | None: ...  # rut=None: se pide el RUT; si no, se muestra fijo
@@ -224,8 +226,19 @@ class DialogosQt:
         elegido, ok = QInputDialog.getItem(self.padre, titulo, etiqueta, opciones, 0, False)
         return opciones.index(elegido) if ok and elegido in opciones else None
 
-    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None:
-        texto, ok = QInputDialog.getText(self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal)
+    def pedir_texto(
+        self, titulo: str, etiqueta: str, inicial: str = "", sugerencias: list[str] | None = None
+    ) -> str | None:
+        if sugerencias:
+            opciones = list(sugerencias)
+            if inicial and inicial not in opciones:
+                opciones.insert(0, inicial)
+            actual = opciones.index(inicial) if inicial in opciones else 0
+            texto, ok = QInputDialog.getItem(self.padre, titulo, etiqueta, opciones, actual, True)
+        else:
+            texto, ok = QInputDialog.getText(
+                self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal, inicial
+            )
         return texto.strip() if ok and texto.strip() else None
 
     def pedir_estudiante(

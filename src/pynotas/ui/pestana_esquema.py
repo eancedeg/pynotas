@@ -390,8 +390,14 @@ class PestanaEsquema(QWidget):
     # --- operaciones ---
 
     def _mostrar_error(self, texto: str | None) -> None:
+        self.error.setStyleSheet("color: #b02a37;")
         self.error.setText(texto or "")
         self.error.setVisible(bool(texto))
+
+    def _mostrar_mensaje(self, texto: str) -> None:
+        self.error.setStyleSheet("color: #146c43;")
+        self.error.setText(texto)
+        self.error.setVisible(True)
 
     def _operar(self, operacion, *argumentos) -> None:
         if self.editor is None or self.solo_lectura or self._cargando:
@@ -551,23 +557,37 @@ class PestanaEsquema(QWidget):
             self._operar(self.editor.copiar_de, otros[i].id)
 
     def guardar_como_plantilla(self) -> None:
+        propias = [p.nombre for p in self.editor.plantillas()]
+        etiqueta = "Nombre de la plantilla nueva"
+        if propias:
+            etiqueta += ", o elige una de la lista para actualizarla"
         nombre = self.dialogos.pedir_texto(
-            "Guardar como plantilla", "Nombre de la plantilla (por ejemplo Química):"
+            "Guardar como plantilla",
+            etiqueta + ":",
+            inicial=self.editor.nombre_de_plantilla_sugerido(),
+            sugerencias=propias,
         )
         if not nombre:
             return
+        nombre = " ".join(nombre.split())
         try:
             self.editor.guardar_como_plantilla(nombre)
         except PlantillaExistente:
             if not self.dialogos.confirmar(
-                "Plantilla existente", f"Ya existe la plantilla «{nombre.strip()}». ¿Reemplazarla?",
-                "Reemplazar",
-            ):  # fmt: skip
+                "Actualizar plantilla",
+                f"¿Actualizar la plantilla «{nombre}» con el esquema de este curso?\n\n"
+                "Los cursos que ya la usaron no cambian.",
+                "Actualizar",
+            ):
                 return
             self.editor.guardar_como_plantilla(nombre, sobrescribir=True)
         except ValueError as error:
             self._mostrar_error(str(error))
             return
+        self._mostrar_error(None)
+        self._mostrar_mensaje(
+            f"✔ Plantilla «{nombre}» guardada. Presiona Ctrl+S para guardarla en notas.db."
+        )
         self.modificado.emit()
 
     def _ir_al_problema(self, item: QListWidgetItem) -> None:
