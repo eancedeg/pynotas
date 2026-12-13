@@ -56,6 +56,7 @@ Python puro en `dominio/`, sin Qt ni SQLite.
 - **Rellenar al azar:** los estudiantes arman sus grupos y se ponen a mano; luego «Rellenar al azar» reparte a los activos sin grupo en los cupos libres, siempre en el grupo con más cupos libres (empate al azar), para que queden parejos. Es una propuesta que se revisa antes de confirmar; si faltan cupos, dice cuántos quedaron fuera. Los retirados no ocupan cupo; los grupos sin cupo definido no se rellenan.
 - **Cambio de grupo con notas puestas:** antes de mover a un estudiante, sus notas grupales ya calificadas se copian como excepciones individuales (origen `excepcion_grupo`), para que el cambio no altere notas ya puestas. La aplicación avisa cuántas notas conserva.
 - Los retirados no aparecen para formar grupos, pero conservan el suyo.
+- **Listado para publicar:** «Ver listado…» muestra a los estudiantes activos ordenados por grupo, con Apellidos, Nombres, RUT y Grupo, cada grupo de un color y la tabla con borde negro; los sin grupo van al final. Se guarda como PDF (carta, en una hoja hasta unos 42 estudiantes) o HTML con CSS. Nunca incluye retirados ni correos.
 
 ## Pantalla Notas
 

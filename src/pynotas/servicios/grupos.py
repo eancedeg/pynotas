@@ -235,3 +235,24 @@ def confirmar_relleno(
                 grupos.asignar(con, grupo_id, e.id)
                 total += 1
     return total
+
+
+# --- listado para publicar -----------------------------------------------------------
+
+
+def listado_para_publicar(con: sqlite3.Connection, curso_id: int, agrupacion_id: int):
+    """Listado por grupo, solo con estudiantes activos (para entregar a los estudiantes)."""
+    from pynotas.db.repos.cursos import obtener_curso
+    from pynotas.exportacion.listado_grupos import GrupoListado, ListadoGrupos
+
+    curso = obtener_curso(con, curso_id)
+    agrupacion = grupos.obtener_agrupacion(con, agrupacion_id)
+    lista = [
+        GrupoListado(
+            str(g.grupo.numero) + (f" · {g.grupo.nombre}" if g.grupo.nombre else ""),
+            [e for e in g.integrantes if e.activo],
+        )
+        for g in grupos_de(con, curso_id, agrupacion_id)
+    ]
+    subtitulo = f"Semestre {curso.semestre} · {agrupacion.nombre}"
+    return ListadoGrupos(curso.titulo, subtitulo, lista, sin_grupo(con, curso_id, agrupacion_id))
