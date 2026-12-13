@@ -193,6 +193,14 @@ class TestTeclado:
         assert texto(pestana, 1, "Solemne 1") == "6,0"
         assert "Se pegaron 4 notas" in pestana.estado.text()
 
+    def test_pegar_mas_filas_que_estudiantes_no_pega(self, pestana):
+        """Filas ocultas en la planilla se copian igual y correrían las notas."""
+        pestana.tabla.setCurrentIndex(indice(pestana, 2, "Solemne 1"))
+        pestana.pegar("5,0\n6,0\n7,0")  # desde la fila 3 solo quedan 2 estudiantes
+        assert texto(pestana, 2, "Solemne 1") == ""
+        assert "el bloque tiene 3 filas y desde aquí hay 2 estudiantes" in pestana.estado.text()
+        assert "filas ocultas" in pestana.estado.text()
+
     def test_pegar_omite_resultados(self, pestana):
         pestana.tabla.setCurrentIndex(indice(pestana, 0, "Recuperativa"))
         pestana.pegar("4,0\t9,9")  # el 9,9 caería en la columna Solemnes

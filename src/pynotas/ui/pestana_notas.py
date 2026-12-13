@@ -339,6 +339,18 @@ class PestanaNotas(QWidget):
             )
             if not inicio.isValid():
                 return
+            disponibles = self.modelo.rowCount() - inicio.row()
+            if len(bloque) > disponibles:
+                # Pegar es por posición: si sobran filas, algo no calza (por ejemplo,
+                # filas ocultas en la planilla, que también se copian). Mejor no pegar.
+                self._mostrar_estado(
+                    f"No se pegó nada: el bloque tiene {len(bloque)} filas y desde aquí hay "
+                    f"{disponibles} {'estudiante' if disponibles == 1 else 'estudiantes'}. "
+                    "Revisa si la planilla tiene filas ocultas (también se copian) o "
+                    "estudiantes que no están en este curso.",
+                    error=True,
+                )
+                return
             objetivos = []
             for df, valores in enumerate(bloque):
                 for dc, valor in enumerate(valores):
