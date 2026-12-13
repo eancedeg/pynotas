@@ -4,6 +4,7 @@ import json
 from decimal import Decimal
 
 import pytest
+from ejemplos import electricidad, quimica
 
 from pynotas.dominio.esquema import (
     Esquema,
@@ -13,72 +14,10 @@ from pynotas.dominio.esquema import (
     Nodo,
     Redondeo,
     TipoNodo,
-    grupal,
     nota,
     ponderacion,
     promedio,
 )
-
-
-def electricidad() -> Esquema:
-    return Esquema(
-        ponderacion(
-            "Nota final",
-            [
-                promedio(
-                    "Solemnes", [nota("Solemne 1"), nota("Solemne 2"), nota("Recuperativa")], 36
-                ),
-                promedio("Laboratorio", [nota("Minicontrol 1"), nota("Minicontrol 2")], 14),
-                ponderacion(
-                    "Proyecto",
-                    [
-                        grupal(
-                            ponderacion(
-                                "Entregas", [nota("Entrega 1", 30), nota("Entrega 2", 70)], 30
-                            )
-                        ),
-                        nota("Presentación", 70),
-                    ],
-                    20,
-                ),
-                nota("Examen final", 30),
-            ],
-        )
-    )
-
-
-def laboratorio_quimica(numero: int) -> Nodo:
-    return ponderacion(
-        f"Laboratorio {numero}",
-        [nota("Control de entrada", 50), grupal(nota("Informe", 50))],
-    )
-
-
-def quimica() -> Esquema:
-    return Esquema(
-        ponderacion(
-            "Nota final",
-            [
-                promedio(
-                    "Solemnes", [nota("Solemne 1"), nota("Solemne 2"), nota("Recuperativa")], 36
-                ),
-                promedio("Laboratorio", [laboratorio_quimica(1), laboratorio_quimica(2)], 14),
-                ponderacion(
-                    "Proyecto",
-                    [
-                        grupal(
-                            ponderacion(
-                                "Entregas", [nota("Entrega 1", 30), nota("Entrega 2", 70)], 30
-                            )
-                        ),
-                        nota("Presentación", 70),
-                    ],
-                    20,
-                ),
-                nota("Examen final", 30),
-            ],
-        )
-    )
 
 
 def problemas(esquema, gravedad=None):
@@ -296,7 +235,7 @@ class TestEdicion:
         lab = esquema.raiz.hijos[1]
         esquema.marcar_grupal(lab.clave, "Grupos de laboratorio")
         rama = Esquema(lab).nodos()  # Laboratorio y todo lo que contiene
-        assert len(rama) == 7
+        assert len(rama) == 8  # Laboratorio, 2 veces (lab, control, informe) y el recuperativo
         assert all((n.modo, n.agrupacion) == (Modo.GRUPAL, "Grupos de laboratorio") for n in rama)
         assert esquema.es_valido
 
