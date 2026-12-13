@@ -55,7 +55,8 @@ class EsquemaInvalido(ValueError):
 
 
 def nueva_clave() -> str:
-    return uuid.uuid4().hex[:10]
+    # Empieza con «n» para no confundirse nunca con las claves de la base («e<id>»).
+    return "n" + uuid.uuid4().hex[:10]
 
 
 def _redondeo_por_defecto(tipo: TipoNodo) -> Redondeo:
@@ -230,6 +231,17 @@ class Esquema:
 
     def copiar(self) -> "Esquema":
         return Esquema(copy.deepcopy(self.raiz))
+
+    def recodificar(self) -> tuple["Esquema", dict[str, str]]:
+        """Copia con claves nuevas, y el mapa clave vieja → nueva (para remapear reglas).
+
+        Se usa al copiar un esquema a otro curso o guardarlo como plantilla.
+        """
+        copia = self.copiar()
+        mapa: dict[str, str] = {}
+        for n in copia.nodos():
+            mapa[n.clave] = n.clave = nueva_clave()
+        return copia, mapa
 
     # --- validación ---
 

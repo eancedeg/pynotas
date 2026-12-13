@@ -299,3 +299,19 @@ class TestJSON:
         datos["raiz"]["hijos"][0]["peso"] = 36.0
         with pytest.raises(EsquemaInvalido, match="texto decimal"):
             Esquema.desde_dict(datos)
+
+
+def test_recodificar_cambia_todas_las_claves():
+    original = electricidad()
+    copia, mapa = original.recodificar()
+    viejas = [n.clave for n in original.nodos()]
+    nuevas = [n.clave for n in copia.nodos()]
+    assert [mapa[c] for c in viejas] == nuevas
+    assert not set(viejas) & set(nuevas)
+    assert copia.validar() == []
+
+
+def test_clave_nueva_nunca_parece_de_la_base():
+    from pynotas.dominio.esquema import nueva_clave
+
+    assert all(nueva_clave().startswith("n") for _ in range(100))
