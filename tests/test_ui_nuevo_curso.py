@@ -82,10 +82,15 @@ class TestVistaPrevia:
             "2 estudiantes para importar · 1 fila con error (en rojo), que no se importan"
         )
         filas = celdas(dialogo)
-        assert filas[0] == ["2", "12.345.678-5", "Soto", "Ana", "Se importa"]
-        assert filas[1] == ["3", "10.000.013-K", "Muñoz", "Luis", "Se importa"]
-        assert filas[2][:4] == ["4", "123456784", "Error", "Dígito"]
+        assert filas[0] == ["1", "Soto", "Ana", "12.345.678-5", "Se importa"]
+        assert filas[1] == ["2", "Muñoz", "Luis", "10.000.013-K", "Se importa"]
+        assert filas[2][:4] == ["—", "Error", "Dígito", "123456784"]  # no se numera
         assert "dígito verificador" in filas[2][4]
+        modelo = dialogo.modelo
+        assert modelo.data(modelo.index(0, 0), Qt.ItemDataRole.ToolTipRole) == "Fila 2 del Excel"
+        assert modelo.data(modelo.index(2, 0), Qt.ItemDataRole.ToolTipRole).startswith(
+            "Fila 4 del Excel. No se importa:"
+        )
 
     def test_fila_con_error_en_rojo(self, dialogo, listado_bueno):
         dialogo.cargar_listado(listado_bueno)

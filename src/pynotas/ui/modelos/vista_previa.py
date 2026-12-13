@@ -6,7 +6,8 @@ from PyQt6.QtGui import QBrush, QColor
 from pynotas.dominio.rut import formatear
 from pynotas.importacion.listado_uft import FilaConError, FilaListado, Listado
 
-COLUMNAS = ("Fila", "RUT", "Apellidos", "Nombres", "Estado")
+# N°: numeración de los que se importan (1 a N), como en la pestaña Estudiantes.
+COLUMNAS = ("N°", "Apellidos", "Nombres", "RUT", "Estado")
 COLOR_ERROR = QColor("#f8d7da")
 
 
@@ -14,6 +15,7 @@ class ModeloVistaPrevia(QAbstractTableModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._filas: list[FilaListado | FilaConError] = []
+        self._numeros: list[str] = []
 
     def cargar(self, listado: Listado | None) -> None:
         self.beginResetModel()
@@ -22,6 +24,14 @@ class ModeloVistaPrevia(QAbstractTableModel):
             if listado is None
             else sorted([*listado.validas, *listado.con_error], key=lambda f: f.fila)
         )
+        self._numeros = []
+        n = 0
+        for fila in self._filas:
+            if isinstance(fila, FilaConError):
+                self._numeros.append("—")
+            else:
+                n += 1
+                self._numeros.append(str(n))
         self.endResetModel()
 
     def rowCount(self, parent: QModelIndex | None = None) -> int:
@@ -43,9 +53,11 @@ class ModeloVistaPrevia(QAbstractTableModel):
         if rol == Qt.ItemDataRole.DisplayRole:
             rut = fila.rut if con_error else formatear(fila.rut)
             estado = fila.motivo if con_error else "Se importa"
-            return (str(fila.fila), rut, fila.apellidos, fila.nombres, estado)[indice.column()]
+            numero = self._numeros[indice.row()]
+            return (numero, fila.apellidos, fila.nombres, rut, estado)[indice.column()]
         if rol == Qt.ItemDataRole.BackgroundRole and con_error:
             return QBrush(COLOR_ERROR)
-        if rol == Qt.ItemDataRole.ToolTipRole and con_error:
-            return f"No se importa: {fila.motivo}"
+        if rol == Qt.ItemDataRole.ToolTipRole:
+            donde = f"Fila {fila.fila} del Excel"
+            return f"{donde}. No se importa: {fila.motivo}" if con_error else donde
         return None
