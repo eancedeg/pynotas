@@ -311,3 +311,48 @@ class TestColores:
         )
         assert fila is not None
         assert self.fondo(pestana, retirado, "Solemne 1") is None
+
+
+class TestPegarPorRut:
+    def rut(self, pestana, fila):
+        return pestana.modelo.fila(fila).estudiante.rut
+
+    def test_en_cualquier_orden_y_con_filas_que_no_estan(self, pestana):
+        r0, r3 = self.rut(pestana, 0), self.rut(pestana, 3)
+        ajeno = "20001507K"  # no está en el curso (fila oculta en la planilla)
+        pestana.tabla.setCurrentIndex(indice(pestana, 1, "Solemne 1"))  # cualquier fila
+        pestana.pegar(f"{r3}\t6,0\t5,0\n{ajeno}\t1,0\t1,0\n\n{int(r0[:-1])}{r0[-1]}\t4,3\t5,6\n")
+        assert texto(pestana, 0, "Solemne 1") == "4,3"
+        assert texto(pestana, 0, "Solemne 2") == "5,6"
+        assert texto(pestana, 3, "Solemne 1") == "6,0"
+        assert texto(pestana, 1, "Solemne 1") == ""  # no venía en el bloque
+        estado = pestana.estado.text()
+        assert "Se pegaron 4 notas" in estado and "Pegado por RUT" in estado
+        assert "1 RUT no está en este curso" in estado and "20.001.507-K" in estado
+
+    def test_rut_con_formato(self, pestana):
+        from pynotas.dominio.rut import formatear as formatear_rut
+
+        r1 = self.rut(pestana, 1)
+        pestana.tabla.setCurrentIndex(indice(pestana, 0, "Solemne 2"))
+        pestana.pegar(f"{formatear_rut(r1)}\t3,9")
+        assert texto(pestana, 1, "Solemne 2") == "3,9"
+
+    def test_hay_que_estar_en_una_columna_de_notas(self, pestana):
+        pestana.tabla.setCurrentIndex(pestana.modelo.index(0, 1))  # Apellidos
+        pestana.pegar(f"{self.rut(pestana, 0)}\t5,0")
+        assert "ubícate en la columna de la primera nota" in pestana.estado.text()
+
+    def test_rut_repetido(self, pestana):
+        r0 = self.rut(pestana, 0)
+        pestana.tabla.setCurrentIndex(indice(pestana, 0, "Solemne 1"))
+        pestana.pegar(f"{r0}\t5,0\n{r0}\t6,0")
+        assert "repite el RUT" in pestana.estado.text()
+        assert texto(pestana, 0, "Solemne 1") == ""
+
+    def test_notas_no_se_confunden_con_rut(self):
+        from pynotas.ui.pestana_notas import ruts_del_bloque
+
+        assert ruts_del_bloque([["1.60", "5,0"], ["7.00", "4,0"]]) is None
+        assert ruts_del_bloque([["123456785"]]) is None  # una sola columna: notas
+        assert ruts_del_bloque([["123456785", "5,0"], ["", ""]]) == ["123456785", ""]

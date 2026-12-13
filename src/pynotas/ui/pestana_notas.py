@@ -21,6 +21,8 @@ from pynotas.db.repos import cursos
 from pynotas.db.repos.esquemas import id_de_clave
 from pynotas.dominio.decimales import formatear
 from pynotas.dominio.esquema import Modo, Nodo, TipoNodo
+from pynotas.dominio.rut import es_valido, normalizar
+from pynotas.dominio.rut import formatear as formatear_rut
 from pynotas.servicios import notas as sn
 from pynotas.ui.modelos.notas import FIJAS, ModeloNotas
 
@@ -84,6 +86,29 @@ class TablaNotas(QTableView):
         QGuiApplication.clipboard().setText("\n".join(lineas))
 
 
+def ruts_del_bloque(bloque: list[list[str]]) -> list[str] | None:
+    """Los RUT normalizados de la primera columna, o None si no es una columna de RUT.
+
+    Se exige un bloque de al menos dos columnas y RUT de 8 caracteres o más, para
+    no confundir una nota (1.60 → «160») con un RUT.
+    """
+    if not bloque or max(len(f) for f in bloque) < 2:
+        return None
+    ruts = []
+    for fila in bloque:
+        texto = fila[0].strip()
+        if not texto:
+            ruts.append("")
+            continue
+        if not es_valido(texto):
+            return None
+        rut = normalizar(texto)
+        if len(rut) < 8:
+            return None
+        ruts.append(rut)
+    return ruts if any(ruts) else None
+
+
 def _titulo_nodo(nodo: Nodo, padre: Nodo | None) -> str:
     texto = nodo.nombre
     if padre is not None and padre.tipo is TipoNodo.PONDERACION and nodo.peso is not None:
@@ -125,7 +150,8 @@ class PestanaNotas(QWidget):
         self.colorear.setChecked(True)
         self.colorear.toggled.connect(self._al_colorear)
         self.ayuda = QLabel(
-            "Escribe la nota y Enter para bajar · Supr borra · Ctrl+V pega un bloque desde Excel"
+            "Enter baja · Supr borra · Ctrl+V pega desde Excel "
+            "(si la 1.ª columna es el RUT, pega por RUT)"
         )
         self.ayuda.setStyleSheet("color: #6c757d;")
         arriba = QHBoxLayout()
@@ -292,13 +318,16 @@ class PestanaNotas(QWidget):
             cambios.append(sn.Cambio(fila.estudiante.id, id_de_clave(hoja.clave), texto))
         return cambios
 
-    def _aplicar(self, destinos: list[tuple[QModelIndex, str]], omitidas: int, verbo: str) -> None:
+    def _aplicar(
+        self, destinos: list[tuple[QModelIndex, str]], omitidas: int, verbo: str, extra: str = ""
+    ) -> bool:
+        """Guarda las notas (todo o nada) y muestra el resultado; devuelve si se guardaron."""
         if not destinos:
             if omitidas:
                 self._mostrar_estado(
                     "Esas celdas no se ingresan aquí (resultados o notas grupales).", error=True
                 )
-            return
+            return False
         try:
             sn.ingresar_varias(self.con, self._cambios(destinos))
         except sn.NotasInvalidas as error:
@@ -311,13 +340,14 @@ class PestanaNotas(QWidget):
             if len(error.errores) > 3:
                 lineas.append(f"y {len(error.errores) - 3} más")
             self._mostrar_estado("No se guardó ninguna nota. " + " · ".join(lineas), error=True)
-            return
+            return False
         texto = f"✔ Se {verbo} {len(destinos)} " + ("nota" if len(destinos) == 1 else "notas")
         if omitidas:
             texto += f" · {omitidas} celdas omitidas (resultados o notas grupales)"
-        self._mostrar_estado(texto + ".")
+        self._mostrar_estado(texto + "." + extra)
         self._recalcular()
         self.modificado.emit()
+        return True
 
     def pegar(self, texto: str | None = None) -> None:
         if self.solo_lectura:
@@ -328,6 +358,9 @@ class PestanaNotas(QWidget):
         if not bloque or bloque == [[""]]:
             return
         seleccion = self.tabla.selectedIndexes()
+        if ruts_del_bloque(bloque) is not None:
+            self._pegar_por_rut(bloque, seleccion)
+            return
         if len(bloque) == 1 and len(bloque[0]) == 1 and len(seleccion) > 1:
             # Un solo valor sobre varias celdas: se repite en todas, como en Excel.
             objetivos = [(i, bloque[0][0]) for i in seleccion]
@@ -360,6 +393,53 @@ class PestanaNotas(QWidget):
         destinos = [(i, v) for i, v in objetivos if self.modelo.es_editable(i)]
         omitidas = sum(1 for i, v in objetivos if not self.modelo.es_editable(i) and v)
         self._aplicar(destinos, omitidas, "pegaron" if len(destinos) != 1 else "pegó")
+
+    def _pegar_por_rut(self, bloque: list[list[str]], seleccion) -> None:
+        """Primera columna RUT, el resto notas: cada fila va al estudiante con ese RUT."""
+        inicio = (
+            min(seleccion, key=lambda i: i.column()) if seleccion else self.tabla.currentIndex()
+        )
+        if not inicio.isValid() or self.modelo.columna(inicio.column()) is None:
+            self._mostrar_estado(
+                "Para pegar por RUT, ubícate en la columna de la primera nota (por ejemplo "
+                "Solemne 1) y vuelve a pegar.",
+                error=True,
+            )
+            return
+        ruts = ruts_del_bloque(bloque)
+        repetidos = sorted({r for r in ruts if r and ruts.count(r) > 1})
+        if repetidos:
+            self._mostrar_estado(
+                "No se pegó nada: el bloque repite el RUT "
+                + ", ".join(formatear_rut(r) for r in repetidos),
+                error=True,
+            )
+            return
+        filas = {self.modelo.fila(f).estudiante.rut: f for f in range(self.modelo.rowCount())}
+        objetivos, ajenos = [], []
+        for rut, valores in zip(ruts, bloque, strict=True):
+            if not rut:
+                continue  # fila vacía
+            if rut not in filas:
+                ajenos.append(rut)
+                continue
+            for dc, valor in enumerate(valores[1:]):
+                indice = self.modelo.index(filas[rut], inicio.column() + dc)
+                if indice.isValid():
+                    objetivos.append((indice, valor.strip()))
+        destinos = [(i, v) for i, v in objetivos if self.modelo.es_editable(i)]
+        omitidas = sum(1 for i, v in objetivos if not self.modelo.es_editable(i) and v)
+        extra = " Pegado por RUT."
+        if ajenos:
+            lista = ", ".join(formatear_rut(r) for r in ajenos[:5])
+            if len(ajenos) > 5:
+                lista += f" y {len(ajenos) - 5} más"
+            extra += (
+                f" {len(ajenos)} "
+                + ("RUT no está" if len(ajenos) == 1 else "RUT no están")
+                + f" en este curso (o están ocultos) y se omitieron: {lista}."
+            )
+        self._aplicar(destinos, omitidas, "pegaron" if len(destinos) != 1 else "pegó", extra)
 
     def borrar_seleccion(self) -> None:
         if self.solo_lectura:

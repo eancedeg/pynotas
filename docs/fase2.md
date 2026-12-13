@@ -68,6 +68,7 @@ Python puro en `dominio/`, sin Qt ni SQLite.
 - Navegación con teclado como en la planilla: Enter baja a la fila siguiente; pegar un bloque copiado desde Excel llena varias celdas.
 - Las columnas siguen el árbol en postorden: cada resultado intermedio va después de sus notas (Entrega 1, Entrega 2, Entregas, Presentación, Proyecto). Los resultados son de solo lectura, con fondo gris; en ámbar si se calcularon con notas faltantes (1,0), con el detalle en el texto de ayuda. La nota que reemplazó la recuperativa se ve tachada.
 - Pegar es todo o nada: si una celda del bloque no es una nota válida, no se guarda ninguna y se dice cuál falló. Las celdas que caen en resultados o notas grupales se omiten. Un solo valor pegado sobre varias celdas se repite en todas. Supr borra las seleccionadas; Ctrl+C copia.
+- **Pegar por RUT:** si la primera columna del bloque son RUT (desde la columna RUT de la planilla hasta las notas), cada fila va al estudiante con ese RUT, en cualquier orden; los RUT que no están en el curso se omiten y se informan. Evita que las filas ocultas de la planilla, que también se copian, corran las notas. Pegar por posición rechaza un bloque con más filas que estudiantes.
 - Los retirados se ven en gris, con la opción de ocultarlos.
 
 ## Pantalla Resumen
