@@ -16,21 +16,18 @@ CREATE TABLE curso (
   UNIQUE (semestre, nrc)
 ) STRICT;
 
+-- Cada curso tiene sus propios estudiantes: un mismo RUT en dos cursos son
+-- dos registros independientes.
 CREATE TABLE estudiante (
   id INTEGER PRIMARY KEY,
-  rut TEXT NOT NULL UNIQUE,          -- normalizado: '12345678K'
-  apellidos TEXT NOT NULL,
-  nombres TEXT NOT NULL
-) STRICT;
-
-CREATE TABLE inscripcion (
-  id INTEGER PRIMARY KEY,
   curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
-  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id),
+  rut TEXT NOT NULL,                 -- normalizado: '12345678K'
+  apellidos TEXT NOT NULL,
+  nombres TEXT NOT NULL,
   estado TEXT NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','retirado')),
   fecha_retiro TEXT,
   CHECK ((estado = 'retirado') = (fecha_retiro IS NOT NULL)),
-  UNIQUE (curso_id, estudiante_id)
+  UNIQUE (curso_id, rut)
 ) STRICT;
 
 CREATE TABLE agrupacion (
@@ -86,10 +83,10 @@ CREATE TABLE grupo (
 CREATE TABLE grupo_miembro (
   grupo_id INTEGER NOT NULL,
   agrupacion_id INTEGER NOT NULL,
-  inscripcion_id INTEGER NOT NULL REFERENCES inscripcion(id) ON DELETE CASCADE,
+  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id) ON DELETE CASCADE,
   FOREIGN KEY (grupo_id, agrupacion_id) REFERENCES grupo(id, agrupacion_id) ON DELETE CASCADE,
-  PRIMARY KEY (grupo_id, inscripcion_id),
-  UNIQUE (agrupacion_id, inscripcion_id)   -- a lo más un grupo por agrupación
+  PRIMARY KEY (grupo_id, estudiante_id),
+  UNIQUE (agrupacion_id, estudiante_id)   -- a lo más un grupo por agrupación
 ) STRICT;
 
 CREATE TABLE nota_grupo (
@@ -100,12 +97,12 @@ CREATE TABLE nota_grupo (
 ) STRICT;
 
 CREATE TABLE nota (
-  inscripcion_id INTEGER NOT NULL REFERENCES inscripcion(id) ON DELETE CASCADE,
+  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id) ON DELETE CASCADE,
   evaluacion_id INTEGER NOT NULL REFERENCES evaluacion(id) ON DELETE CASCADE,
   valor TEXT NOT NULL,
   origen TEXT NOT NULL DEFAULT 'manual' CHECK (origen IN ('manual','excepcion_grupo')),
   fecha TEXT NOT NULL DEFAULT (datetime('now')),
-  PRIMARY KEY (inscripcion_id, evaluacion_id)
+  PRIMARY KEY (estudiante_id, evaluacion_id)
 ) STRICT;
 
 CREATE TABLE importacion (

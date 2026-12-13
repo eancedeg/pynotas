@@ -48,21 +48,20 @@ El motor recibe notas y devuelve resultados sin tocar la base ni la interfaz; po
 
 ## Modelo de datos (SQLite)
 
-Un solo archivo `notas.db` guarda todos los cursos. Cada nota apunta al estudiante y a la evaluación por identificador, nunca por posición de fila, así que ordenar o filtrar una vista no puede mover notas entre estudiantes.
+Un solo archivo `notas.db` guarda todos los cursos, y cada curso es autónomo: tiene sus propios estudiantes, así que un mismo RUT en Química y en Electricidad son dos registros independientes, sin verificaciones entre cursos. Cada nota apunta al estudiante y a la evaluación por identificador, nunca por posición de fila, así que ordenar o filtrar una vista no puede mover notas entre estudiantes.
 
 | Tabla | Para qué | Campos principales |
 | --- | --- | --- |
 | `curso` | Un curso dictado en un semestre | id, asignatura, NRC, sección, semestre (ej. 2026-2), institución, nota mínima de aprobación, decimales |
-| `estudiante` | Persona, compartida entre cursos | id, RUT (único, normalizado), apellidos, nombres (el correo no se guarda) |
-| `inscripcion` | Estudiante dentro de un curso | id, curso\_id, estudiante\_id, estado (activo / retirado), fecha de retiro |
+| `estudiante` | Estudiante de un curso (cada curso tiene los suyos) | id, curso\_id, RUT (normalizado, único dentro del curso), apellidos, nombres, estado (activo / retirado), fecha de retiro. El correo no se guarda |
 | `evaluacion` | Nodo del árbol de evaluación del curso | id, curso\_id, padre\_id, nombre, tipo (nota / promedio / ponderación), peso, orden, modo (individual / grupal), agrupacion\_id, regla de redondeo |
 | `regla` | Reglas del curso fuera del árbol | id, curso\_id, evaluacion\_id, tipo (recuperativa / eximición / nota requerida), parámetros en JSON |
 | `plantilla` | Esquema reutilizable por asignatura | id, nombre (ej. Química), árbol y reglas en JSON |
 | `agrupacion` | Una forma de agrupar el curso | id, curso\_id, nombre (ej. Grupos de laboratorio, Grupos de proyecto) |
 | `grupo` | Grupo dentro de una agrupación | id, agrupacion\_id, número, nombre |
-| `grupo_miembro` | Quién está en qué grupo | grupo\_id, inscripcion\_id (un estudiante, a lo más un grupo por agrupación) |
+| `grupo_miembro` | Quién está en qué grupo | grupo\_id, estudiante\_id (un estudiante, a lo más un grupo por agrupación) |
 | `nota_grupo` | Nota de una evaluación grupal | grupo\_id, evaluacion\_id, valor |
-| `nota` | Nota individual | inscripcion\_id, evaluacion\_id, valor, origen (manual / excepción de grupo), fecha |
+| `nota` | Nota individual | estudiante\_id, evaluacion\_id, valor, origen (manual / excepción de grupo), fecha |
 | `importacion` | Registro del listado importado al crear el curso (uno por curso) | id, curso\_id, archivo, fecha, filas importadas / omitidas |
 | `publicacion` | Registro de cada entrega de notas a estudiantes | id, curso\_id, fecha, evaluaciones incluidas, formato |
 
@@ -128,8 +127,8 @@ Pasos:
 
 1. **Lectura** con `openpyxl`: busca la fila de encabezados por nombre de columna, no por posición. Solo lee Apellidos, Nombres y el RUT («Nombre de usuario» o «RUT»); ignora todas las demás columnas.
 2. **Validación:** normaliza el RUT y revisa su dígito verificador; las filas con RUT inválido, vacío o repetido se muestran aparte y no se importan.
-3. **Vista previa** antes de crear el curso, con las filas válidas y las que tienen error. Si un RUT ya existe en otro curso, se reutiliza ese estudiante.
-4. **Confirmación:** el curso y sus inscripciones se crean en una sola transacción y quedan anotados en la tabla `importacion`.
+3. **Vista previa** antes de crear el curso, con las filas válidas y las que tienen error.
+4. **Confirmación:** el curso y sus estudiantes se crean en una sola transacción y quedan anotados en la tabla `importacion`.
 
 Como los grupos de proyecto se forman después de comenzado el curso, el listado no trae grupo: todos los estudiantes entran sin grupo y se agrupan luego en la aplicación. Un estudiante que se agrega más tarde se ingresa a mano (RUT, apellidos, nombres) en la pestaña Estudiantes y también entra sin grupo.
 
@@ -191,7 +190,7 @@ La prueba más exigente es la de la fase 2: con las notas anonimizadas del curso
 | Carpeta de datos | `notas.db` vive en una carpeta elegible (normalmente en Dropbox); por defecto, la carpeta de datos del sistema (Linux `~/.local/share/pynotas/`, Windows `AppData\Roaming\pynotas\`). Al cambiarla, la base se mueve y se borra la original. Cada equipo recuerda su carpeta y la aplicación abre con los cursos que tenía. |
 | Guardar | La aplicación trabaja sobre una copia local y `notas.db` solo se escribe al pulsar Guardar (`Ctrl+S`), de forma atómica. Al cerrar con cambios pendientes, pregunta. |
 | Bloqueo entre equipos | Un archivo `notas.db.lock` impide que dos equipos editen la misma base: el segundo abre en solo lectura o toma el control con confirmación. |
-| Eliminar cursos | Al final del semestre se eliminan los cursos, con confirmación, junto con los estudiantes que no queden en otro curso. Desde la fase 3 se ofrece guardar antes un Excel con todas las pestañas, como la planilla actual. |
+| Eliminar cursos | Al final del semestre se eliminan los cursos, con confirmación, con todo lo suyo (estudiantes, notas, grupos y esquema). Desde la fase 3 se ofrece guardar antes un Excel con todas las pestañas, como la planilla actual. |
 | Listado de estudiantes | Se importa una sola vez, al crear el curso; solo se leen apellidos, nombres y RUT. |
 | Respaldo | Copia automática de `notas.db` en una carpeta que se elige en la configuración (fase 2). |
 | Migración de la planilla | No se importan las notas del curso actual: la aplicación parte con los listados de los cursos nuevos. Las notas del curso actual, anonimizadas, se usan solo como datos de prueba del motor. |

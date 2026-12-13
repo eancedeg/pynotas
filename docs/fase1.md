@@ -4,12 +4,13 @@ Cursos, esquema de evaluación configurable como árbol, plantillas, importació
 
 ## Decisiones de la fase 1
 
-- **Tablas:** se crean las 13 tablas del modelo desde el inicio, con `PRAGMA user_version = 1` para migraciones futuras.
+- **Tablas:** se crean las 12 tablas del modelo desde el inicio, con `PRAGMA user_version = 1` para migraciones futuras.
 - **Plantillas:** entran en la fase 1 (guardar el esquema de un curso como plantilla y aplicarla a otro curso).
 - **Reglas:** el editor de esquema configura y guarda las reglas (recuperativa, eximición, nota requerida) con sus parámetros; el motor las aplica en la fase 2.
 - **Listado:** se importa una sola vez, al crear el curso. Solo se leen apellidos, nombres y RUT; el resto de las columnas se ignora. No se guarda el correo.
 - **Retirados:** un estudiante que desaparece del listado de la universidad se marca a mano como retirado. No se borra: se ve en gris y nunca aparece al entregar notas.
-- **Eliminar cursos:** reemplaza a «archivar». Pide confirmación y borra también a los estudiantes que no queden en ningún otro curso.
+- **Cursos autónomos:** cada curso tiene sus propios estudiantes. Un mismo RUT en dos cursos (por ejemplo Química y Electricidad) son dos registros independientes; no hay verificaciones entre cursos.
+- **Eliminar cursos:** reemplaza a «archivar». Pide confirmación y borra todo lo del curso.
 - **Carpeta de datos y Guardar:** se trabaja sobre una copia de trabajo local; `notas.db` solo se escribe al guardar. Un archivo `notas.db.lock` impide que dos equipos editen la misma base.
 - **Pruebas de la interfaz:** con pytest-qt.
 
@@ -38,7 +39,7 @@ src/pynotas/
     esquema.py               # árbol de evaluación, validaciones, JSON
     reglas.py                # tipos de regla y sus parámetros
   db/
-    esquema.sql              # las 13 tablas
+    esquema.sql              # las 12 tablas
     conexion.py              # abrir, PRAGMA foreign_keys, user_version, journal_mode=DELETE
     repos/                   # cursos, estudiantes, evaluaciones, reglas, plantillas, importaciones
   importacion/
@@ -72,21 +73,18 @@ CREATE TABLE curso (
   UNIQUE (semestre, nrc)
 ) STRICT;
 
+-- Cada curso tiene sus propios estudiantes: un mismo RUT en dos cursos son
+-- dos registros independientes.
 CREATE TABLE estudiante (
   id INTEGER PRIMARY KEY,
-  rut TEXT NOT NULL UNIQUE,          -- normalizado: '12345678K'
-  apellidos TEXT NOT NULL,
-  nombres TEXT NOT NULL
-) STRICT;
-
-CREATE TABLE inscripcion (
-  id INTEGER PRIMARY KEY,
   curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
-  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id),
+  rut TEXT NOT NULL,                 -- normalizado: '12345678K'
+  apellidos TEXT NOT NULL,
+  nombres TEXT NOT NULL,
   estado TEXT NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','retirado')),
   fecha_retiro TEXT,
   CHECK ((estado = 'retirado') = (fecha_retiro IS NOT NULL)),
-  UNIQUE (curso_id, estudiante_id)
+  UNIQUE (curso_id, rut)
 ) STRICT;
 
 CREATE TABLE agrupacion (
@@ -142,10 +140,10 @@ CREATE TABLE grupo (
 CREATE TABLE grupo_miembro (
   grupo_id INTEGER NOT NULL,
   agrupacion_id INTEGER NOT NULL,
-  inscripcion_id INTEGER NOT NULL REFERENCES inscripcion(id) ON DELETE CASCADE,
+  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id) ON DELETE CASCADE,
   FOREIGN KEY (grupo_id, agrupacion_id) REFERENCES grupo(id, agrupacion_id) ON DELETE CASCADE,
-  PRIMARY KEY (grupo_id, inscripcion_id),
-  UNIQUE (agrupacion_id, inscripcion_id)   -- a lo más un grupo por agrupación
+  PRIMARY KEY (grupo_id, estudiante_id),
+  UNIQUE (agrupacion_id, estudiante_id)   -- a lo más un grupo por agrupación
 ) STRICT;
 
 CREATE TABLE nota_grupo (
@@ -156,12 +154,12 @@ CREATE TABLE nota_grupo (
 ) STRICT;
 
 CREATE TABLE nota (
-  inscripcion_id INTEGER NOT NULL REFERENCES inscripcion(id) ON DELETE CASCADE,
+  estudiante_id INTEGER NOT NULL REFERENCES estudiante(id) ON DELETE CASCADE,
   evaluacion_id INTEGER NOT NULL REFERENCES evaluacion(id) ON DELETE CASCADE,
   valor TEXT NOT NULL,
   origen TEXT NOT NULL DEFAULT 'manual' CHECK (origen IN ('manual','excepcion_grupo')),
   fecha TEXT NOT NULL DEFAULT (datetime('now')),
-  PRIMARY KEY (inscripcion_id, evaluacion_id)
+  PRIMARY KEY (estudiante_id, evaluacion_id)
 ) STRICT;
 
 CREATE TABLE importacion (
@@ -186,7 +184,7 @@ Al crear un curso se crean también su agrupación «Grupos» y la raíz del ár
 
 ## Nuevo curso
 
-Un diálogo pide **NRC**, **nombre** y **el Excel del listado**. El semestre se calcula a partir de la fecha (enero a julio → 1, agosto a diciembre → 2) y se muestra ya escrito para corregirlo. Antes de crear el curso, una vista previa separa las filas válidas de las que tienen error (RUT inválido, vacío o repetido), que no se importan. El curso y sus inscripciones se crean en una sola transacción. Si el RUT ya existe en otro curso, se reutiliza ese estudiante.
+Un diálogo pide **NRC**, **nombre** y **el Excel del listado**. El semestre se calcula a partir de la fecha (enero a julio → 1, agosto a diciembre → 2) y se muestra ya escrito para corregirlo. Antes de crear el curso, una vista previa separa las filas válidas de las que tienen error (RUT inválido, vacío o repetido), que no se importan. El curso y sus estudiantes se crean en una sola transacción.
 
 El esquema se define después, en su pestaña: aplicando una plantilla, copiando el esquema de otro curso o armándolo a mano.
 
@@ -194,15 +192,15 @@ Los estudiantes que llegan tarde se agregan a mano (RUT, apellidos, nombres) en 
 
 ## Estudiantes retirados
 
-- La inscripción pasa a `retirado` con su `fecha_retiro`. Conserva notas, grupo e historial. Se puede volver a activo.
+- El estudiante pasa a `retirado` con su `fecha_retiro`. Conserva notas, grupo e historial. Se puede volver a activo.
 - **Estudiantes:** fila en gris con la etiqueta «Retirado» y una casilla «Mostrar retirados» (marcada por defecto).
 - **Grupos:** en gris dentro de su grupo, sin contar para el tamaño del grupo (fase 2).
 - **Notas y Resumen:** ocultos por defecto; con la casilla se ven en gris y solo lectura (fase 2).
-- **Publicar, Exportar, Estadísticas:** no aparecen nunca (fases 3 y 4). Toda consulta que entregue notas lee a los estudiantes con `inscripciones_activas(curso_id)`.
+- **Publicar, Exportar, Estadísticas:** no aparecen nunca (fases 3 y 4). Toda consulta que entregue notas lee a los estudiantes con `estudiantes_activos(curso_id)`.
 
 ## Eliminar cursos
 
-Pide confirmación mostrando el nombre del curso y cuántos estudiantes y notas tiene. Borra inscripciones, notas, grupos y esquema, y también a los estudiantes que no queden en ningún otro curso. Desde la fase 3, el diálogo ofrece «Guardar Excel antes de eliminar», con todas las pestañas como la planilla actual.
+Pide confirmación mostrando el nombre del curso y cuántos estudiantes y notas tiene. Borra sus estudiantes, notas, grupos y esquema; los demás cursos no se tocan. Desde la fase 3, el diálogo ofrece «Guardar Excel antes de eliminar», con todas las pestañas como la planilla actual.
 
 ## Carpeta de datos, Guardar y bloqueo
 
@@ -226,10 +224,10 @@ Cada paso termina con sus pruebas pasando (`uv run pytest`) y un commit.
 | 0 | Estructura de paquetes, ruff, pytest y pytest-qt; actualizar `docs/design.md`, `CLAUDE.md` y este plan | Prueba de humo |
 | 1 | `dominio/decimales.py` | 4,95 → 5,0; 4,3 + 5,6 = 9,9; `float` rechazado; se muestra con coma |
 | 2 | `dominio/rut.py` | Entero, texto con K, con puntos y guión, `123456789.0`; DV inválido |
-| 3 | `db/`: las 13 tablas y la conexión | Restricciones: una raíz, un grupo por agrupación, retiro con fecha |
+| 3 | `db/`: las 12 tablas y la conexión | Restricciones: una raíz, un grupo por agrupación, retiro con fecha |
 | 4a | `config.py`: carpeta por defecto, cambiar carpeta (mover y borrar la original), carpeta ausente | `tmp_path` y `QSettings` temporal |
 | 4b | `sesion.py`: copia de trabajo, Guardar atómico, bloqueo, solo lectura, tomar el control, recuperación, cambios externos | Dos equipos simulados con nombres distintos |
-| 5 | Repos de curso, estudiante e inscripción: retirar y reactivar, `inscripciones_activas`, eliminar curso con estudiantes huérfanos | Retirar no borra notas; eliminar no toca otros cursos |
+| 5 | Repos de curso y estudiante: retirar y reactivar, `estudiantes_activos`, eliminar curso | Retirar no borra notas; eliminar no toca otros cursos |
 | 6 | `dominio/esquema.py` | Esquemas de Electricidad y Química; aviso de pesos; JSON de ida y vuelta |
 | 7 | `dominio/reglas.py` | Parámetros válidos e inválidos |
 | 8 | Repos de evaluación y regla | Árbol de Química de ida y vuelta |

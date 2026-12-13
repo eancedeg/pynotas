@@ -15,7 +15,6 @@ from pynotas.db.conexion import (
 TABLAS = {
     "curso",
     "estudiante",
-    "inscripcion",
     "agrupacion",
     "evaluacion",
     "regla",
@@ -50,12 +49,11 @@ def curso(con):
     return insertar(con, "curso", asignatura="Electricidad", nrc="1001", semestre="2026-2")
 
 
-def nuevo_estudiante(con, rut):
-    return insertar(con, "estudiante", rut=rut, apellidos="Apellido Ficticio", nombres="Nombre")
-
-
-def nueva_inscripcion(con, curso, rut):
-    return insertar(con, "inscripcion", curso_id=curso, estudiante_id=nuevo_estudiante(con, rut))
+def nuevo_estudiante(con, curso, rut="123456785", **campos):
+    return insertar(
+        con, "estudiante", curso_id=curso, rut=rut, apellidos="Apellido Ficticio",
+        nombres="Nombre", **campos,
+    )  # fmt: skip
 
 
 class TestApertura:
@@ -129,65 +127,62 @@ class TestCurso:
         with pytest.raises(sqlite3.IntegrityError):
             insertar(con, "curso", asignatura="X", nrc="1", semestre="2026-1", decimales="uno")
 
-    def test_eliminar_curso_borra_lo_suyo_y_no_al_estudiante(self, con, curso):
-        insc = nueva_inscripcion(con, curso, "123456785")
+    def test_eliminar_curso_borra_todo_lo_suyo(self, con, curso):
+        otro = insertar(con, "curso", asignatura="Química", nrc="2002", semestre="2026-2")
+        est = nuevo_estudiante(con, curso)
+        nuevo_estudiante(con, otro)  # el mismo RUT en otro curso
         raiz = insertar(
             con, "evaluacion", curso_id=curso, nombre="Nota final", tipo="ponderacion", orden=0
         )
         hoja = insertar(
             con, "evaluacion", curso_id=curso, padre_id=raiz, nombre="Examen", tipo="nota", orden=0
         )
-        insertar(con, "nota", inscripcion_id=insc, evaluacion_id=hoja, valor="5.6")
+        insertar(con, "nota", estudiante_id=est, evaluacion_id=hoja, valor="5.6")
 
         con.execute("DELETE FROM curso WHERE id = ?", (curso,))
 
-        for tabla in ("inscripcion", "evaluacion", "nota"):
+        for tabla in ("evaluacion", "nota"):
             assert con.execute(f"SELECT count(*) FROM {tabla}").fetchone()[0] == 0
-        assert con.execute("SELECT count(*) FROM estudiante").fetchone()[0] == 1
+        restantes = con.execute("SELECT curso_id FROM estudiante").fetchall()
+        assert [f["curso_id"] for f in restantes] == [otro]
 
 
-class TestEstudianteEInscripcion:
-    def test_rut_unico(self, con):
-        nuevo_estudiante(con, "123456785")
+class TestEstudiante:
+    def test_rut_unico_dentro_del_curso(self, con, curso):
+        nuevo_estudiante(con, curso)
         with pytest.raises(sqlite3.IntegrityError):
-            nuevo_estudiante(con, "123456785")
+            nuevo_estudiante(con, curso)
 
-    def test_inscripcion_requiere_estudiante_existente(self, con, curso):
-        with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "inscripcion", curso_id=curso, estudiante_id=999)
+    def test_mismo_rut_en_cursos_distintos(self, con, curso):
+        otro = insertar(con, "curso", asignatura="Química", nrc="2002", semestre="2026-2")
+        nuevo_estudiante(con, curso)
+        nuevo_estudiante(con, otro)
 
-    def test_una_inscripcion_por_curso(self, con, curso):
-        est = nuevo_estudiante(con, "123456785")
-        insertar(con, "inscripcion", curso_id=curso, estudiante_id=est)
+    def test_requiere_curso_existente(self, con):
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "inscripcion", curso_id=curso, estudiante_id=est)
+            nuevo_estudiante(con, 999)
 
     def test_retirado_requiere_fecha(self, con, curso):
-        est = nuevo_estudiante(con, "123456785")
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "inscripcion", curso_id=curso, estudiante_id=est, estado="retirado")
+            nuevo_estudiante(con, curso, estado="retirado")
 
     def test_activo_no_tiene_fecha_de_retiro(self, con, curso):
-        est = nuevo_estudiante(con, "123456785")
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(
-                con, "inscripcion", curso_id=curso, estudiante_id=est, fecha_retiro="2026-10-01"
-            )
+            nuevo_estudiante(con, curso, fecha_retiro="2026-10-01")
 
     def test_retiro_y_vuelta_a_activo(self, con, curso):
-        insc = nueva_inscripcion(con, curso, "123456785")
+        est = nuevo_estudiante(con, curso)
         con.execute(
-            "UPDATE inscripcion SET estado = 'retirado', fecha_retiro = '2026-10-01' WHERE id = ?",
-            (insc,),
+            "UPDATE estudiante SET estado = 'retirado', fecha_retiro = '2026-10-01' WHERE id = ?",
+            (est,),
         )
         con.execute(
-            "UPDATE inscripcion SET estado = 'activo', fecha_retiro = NULL WHERE id = ?", (insc,)
+            "UPDATE estudiante SET estado = 'activo', fecha_retiro = NULL WHERE id = ?", (est,)
         )
 
     def test_estado_desconocido(self, con, curso):
-        est = nuevo_estudiante(con, "123456785")
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "inscripcion", curso_id=curso, estudiante_id=est, estado="congelado")
+            nuevo_estudiante(con, curso, estado="congelado")
 
 
 class TestEvaluacion:
@@ -301,25 +296,25 @@ class TestGrupos:
         a, _ = dos_agrupaciones
         g1 = insertar(con, "grupo", agrupacion_id=a, numero=1)
         g2 = insertar(con, "grupo", agrupacion_id=a, numero=2)
-        insc = nueva_inscripcion(con, curso, "123456785")
-        insertar(con, "grupo_miembro", grupo_id=g1, agrupacion_id=a, inscripcion_id=insc)
+        est = nuevo_estudiante(con, curso)
+        insertar(con, "grupo_miembro", grupo_id=g1, agrupacion_id=a, estudiante_id=est)
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "grupo_miembro", grupo_id=g2, agrupacion_id=a, inscripcion_id=insc)
+            insertar(con, "grupo_miembro", grupo_id=g2, agrupacion_id=a, estudiante_id=est)
 
     def test_grupos_en_agrupaciones_distintas(self, con, curso, dos_agrupaciones):
         a, b = dos_agrupaciones
         ga = insertar(con, "grupo", agrupacion_id=a, numero=1)
         gb = insertar(con, "grupo", agrupacion_id=b, numero=1)
-        insc = nueva_inscripcion(con, curso, "123456785")
-        insertar(con, "grupo_miembro", grupo_id=ga, agrupacion_id=a, inscripcion_id=insc)
-        insertar(con, "grupo_miembro", grupo_id=gb, agrupacion_id=b, inscripcion_id=insc)
+        est = nuevo_estudiante(con, curso)
+        insertar(con, "grupo_miembro", grupo_id=ga, agrupacion_id=a, estudiante_id=est)
+        insertar(con, "grupo_miembro", grupo_id=gb, agrupacion_id=b, estudiante_id=est)
 
     def test_agrupacion_debe_ser_la_del_grupo(self, con, curso, dos_agrupaciones):
         a, b = dos_agrupaciones
         ga = insertar(con, "grupo", agrupacion_id=a, numero=1)
-        insc = nueva_inscripcion(con, curso, "123456785")
+        est = nuevo_estudiante(con, curso)
         with pytest.raises(sqlite3.IntegrityError):
-            insertar(con, "grupo_miembro", grupo_id=ga, agrupacion_id=b, inscripcion_id=insc)
+            insertar(con, "grupo_miembro", grupo_id=ga, agrupacion_id=b, estudiante_id=est)
 
     def test_numero_de_grupo_unico(self, con, dos_agrupaciones):
         a, _ = dos_agrupaciones
