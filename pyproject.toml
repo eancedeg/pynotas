@@ -1,7 +1,7 @@
 [project]
 name = "pynotas"
 version = "0.1.0"
-description = "Add your description here"
+description = "Gestor de notas de cursos universitarios (PyQt6 + SQLite)"
 readme = "README.md"
 authors = [
     { name = "eancedeg", email = "eancedeg@gmail.com" }
@@ -25,5 +25,18 @@ dev = [
     "ipython>=9.19.1",
     "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
+    "pytest-qt>=4.5.0",
     "ruff>=0.17.7",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyqt6"
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

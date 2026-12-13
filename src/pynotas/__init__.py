@@ -1,2 +1,7 @@
+"""PyNotas: gestor de notas de cursos universitarios."""
+
+
 def main() -> None:
-    print("Hello from pynotas!")
+    from pynotas.app import main as _main
+
+    _main()
