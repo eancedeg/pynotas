@@ -66,6 +66,19 @@ class DialogosFalsos:
         self.estudiante_visto = (rut, apellidos, nombres)
         return self._responder("pedir_estudiante")
 
+    def pedir_numero(self, titulo, etiqueta, inicial, minimo, maximo):
+        self.numero_inicial = inicial
+        return self._responder("pedir_numero")
+
+    def pedir_estructura_grupos(self, estudiantes, sugerir):
+        self.estudiantes_vistos = estudiantes
+        self.sugerencia_vista = sugerir(4, 5)
+        return self._responder("pedir_estructura_grupos")
+
+    def ver_listado_grupos(self, listado, nombre_sugerido):
+        self.listado_visto, self.nombre_listado = listado, nombre_sugerido
+        self._responder("ver_listado_grupos")
+
     def aviso(self, titulo, texto):
         self.llamadas.append("aviso")
         self.ultimo_texto = texto

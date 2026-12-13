@@ -62,6 +62,13 @@ class Dialogos(Protocol):
     def pedir_estudiante(
         self, titulo: str, rut: str | None, apellidos: str, nombres: str
     ) -> tuple[str, str, str] | None: ...  # rut=None: se pide el RUT; si no, se muestra fijo
+    def pedir_numero(
+        self, titulo: str, etiqueta: str, inicial: int, minimo: int, maximo: int
+    ) -> int | None: ...
+    def pedir_estructura_grupos(
+        self, estudiantes: int, sugerir
+    ) -> list[tuple[int, int]] | None: ...  # sugerir(mínimo, máximo) → bloques o None
+    def ver_listado_grupos(self, listado, nombre_sugerido: str) -> None: ...
     def aviso(self, titulo: str, texto: str) -> None: ...
     def error(self, titulo: str, texto: str) -> None: ...
 
@@ -267,6 +274,23 @@ class DialogosQt:
             campo_apellidos.text(),
             campo_nombres.text(),
         )
+
+    def pedir_numero(
+        self, titulo: str, etiqueta: str, inicial: int, minimo: int, maximo: int
+    ) -> int | None:
+        valor, ok = QInputDialog.getInt(self.padre, titulo, etiqueta, inicial, minimo, maximo)
+        return valor if ok else None
+
+    def pedir_estructura_grupos(self, estudiantes: int, sugerir) -> list[tuple[int, int]] | None:
+        from pynotas.ui.dialogos_grupos import DialogoCrearGrupos
+
+        dialogo = DialogoCrearGrupos(estudiantes, sugerir, self.padre)
+        return dialogo.bloques() if dialogo.exec() == QDialog.DialogCode.Accepted else None
+
+    def ver_listado_grupos(self, listado, nombre_sugerido: str) -> None:
+        from pynotas.ui.dialogos_grupos import DialogoListadoGrupos
+
+        DialogoListadoGrupos(listado, nombre_sugerido, self.padre).exec()
 
     def aviso(self, titulo: str, texto: str) -> None:
         QMessageBox.information(self.padre, titulo, texto)

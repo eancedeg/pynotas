@@ -379,3 +379,19 @@ class TestNuevoCurso:
         ventana.accion_nuevo.trigger()
         assert cursos.listar_cursos(ventana.con) == []
         assert not ventana.isWindowModified()
+
+
+def test_pestana_grupos_ve_los_retiros(abrir_ventana):
+    """Un retiro hecho en Estudiantes se ve al volver a la pestaña Grupos."""
+    ventana = abrir_ventana()
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    pestanas = [ventana.pestanas.tabText(i) for i in range(ventana.pestanas.count())]
+    assert pestanas == ["Esquema", "Estudiantes", "Grupos"]
+    ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
+    assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (1)"
+    estudiante = ventana.pestana_estudiantes.modelo.estudiante(0)
+    servicio.retirar_estudiante(ventana.con, estudiante.id)
+    ventana.pestanas.setCurrentWidget(ventana.pestana_estudiantes)
+    ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
+    assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (0)"
