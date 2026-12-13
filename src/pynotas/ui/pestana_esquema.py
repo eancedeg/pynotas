@@ -162,8 +162,7 @@ class PestanaEsquema(QWidget):
         form.addRow("Peso (%):", self.peso)
         form.addRow("Modo:", self.modo)
         self.nota_modo = QLabel()
-        self.nota_modo.setWordWrap(True)
-        self.nota_modo.setStyleSheet("color: #664d03;")
+        self.nota_modo.setStyleSheet("color: #664d03; font-size: 11px;")
         form.addRow(self.nota_modo)
         form.addRow("Agrupación:", self.agrupacion)
         form.addRow("Redondeo:", self.redondeo)
@@ -172,6 +171,8 @@ class PestanaEsquema(QWidget):
 
         # Examen y reglas
         self.examen = QComboBox()
+        self.examen.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.examen.setMinimumContentsLength(14)
         self.examen.activated.connect(self._al_configurar_examen)
         self.eximicion = QCheckBox("Eximición")
         self.eximicion.clicked.connect(self._al_configurar_examen)
@@ -316,15 +317,17 @@ class PestanaEsquema(QWidget):
         self.modo.setCurrentIndex(self.modo.findData(nodo.modo))
         heredado = self._grupal_por(clave)
         self.modo.setEnabled(heredado is None)
-        self.nota_modo.setText(
+        explicacion = (
             ""
             if heredado is None
             else f"Es grupal porque está dentro de «{heredado.nombre}», que es grupal. "
             f"Para que sea individual, selecciona «{heredado.nombre}» y cámbialo a Individual; "
             "después vuelve aquí y cámbiala a Individual."
         )
+        self.nota_modo.setText("" if heredado is None else f"ⓘ Grupal por «{heredado.nombre}»")
+        self.nota_modo.setToolTip(explicacion)
         self.nota_modo.setVisible(heredado is not None)
-        self.modo.setToolTip(self.nota_modo.text())
+        self.modo.setToolTip(explicacion)
         self.agrupacion.clear()
         self.agrupacion.addItems(self.editor.agrupaciones())
         self.agrupacion.setCurrentText(nodo.agrupacion or "Grupos")

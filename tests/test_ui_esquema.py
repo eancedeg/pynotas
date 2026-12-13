@@ -382,7 +382,9 @@ def test_proyecto_grupal_por_error(abrir_pestana):
     modo("Proyecto", Modo.GRUPAL)
     elegir(p, "Presentación")
     assert not p.modo.isEnabled()
-    assert "dentro de «Proyecto», que es grupal" in p.nota_modo.text()
+    assert p.nota_modo.text() == "ⓘ Grupal por «Proyecto»"  # corto; el detalle, al pasar el mouse
+    assert "dentro de «Proyecto», que es grupal" in p.nota_modo.toolTip()
+    assert p.modo.toolTip() == p.nota_modo.toolTip()
     assert not p.nota_modo.isHidden()
 
     modo("Proyecto", Modo.INDIVIDUAL)  # sus hijos conservan su modo
