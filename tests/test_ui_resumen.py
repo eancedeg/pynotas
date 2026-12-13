@@ -169,8 +169,32 @@ def test_eximido_explica_y_no_considera_el_examen(pestana):
     i = next(i for i, c in enumerate(CASOS[:N]) if c["planilla"]["eximido"])
     pestana.tabla.selectRow(i)
     assert "Se exime" in pestana.conclusion.text()
-    examen = pestana.detalle.topLevelItem(0).child(3)
+    raiz = pestana.detalle.topLevelItem(0)
+    examen = raiz.child(3)
     assert "no se considera: eximido" in examen.text(2)
+    # La raíz muestra la nota final real (la NP), no la ponderación con el examen.
+    assert raiz.text(1) == coma(CASOS[i]["planilla"]["final"])
+    assert "eximido: la nota final es la NP" in raiz.text(2)
+
+
+def test_eximido_sin_examen_no_tiene_notas_supuestas(con, curso, qtbot):
+    """Caso real: eximido sin examen rendido mostraba 4,7 y «1 nota supuesta»."""
+    curso_id, esquema = curso
+    examen = id_de_clave(next(n.clave for n in esquema.hojas() if n.nombre == "Examen final"))
+    i = next(i for i, c in enumerate(CASOS[:N]) if c["planilla"]["eximido"])
+    sn.ingresar_nota(con, estudiantes_activos(con, curso_id)[i].id, examen, "")
+    p = PestanaResumen()
+    qtbot.addWidget(p)
+    p.cargar(con, curso_id)
+    p.tabla.selectRow(i)
+    raiz = p.detalle.topLevelItem(0)
+    assert raiz.text(1) == coma(CASOS[i]["planilla"]["np"])
+    assert "supuesta" not in raiz.text(2)
+    assert raiz.background(1).style() == Qt.BrushStyle.NoBrush
+    examen_item = raiz.child(3)
+    assert examen_item.text(1) == "" and "vacía" not in examen_item.text(2)
+    assert examen_item.background(1).style() == Qt.BrushStyle.NoBrush
+    assert "provisoria" not in p.conclusion.text()
 
 
 def test_no_eximido_dice_por_que(pestana):

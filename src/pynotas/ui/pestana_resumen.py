@@ -174,8 +174,20 @@ class PestanaResumen(QWidget):
         def agregar(nodo: Nodo, padre) -> None:
             res = r.calculo[nodo.clave]
             valor = mostrar(res.valor)
+            faltantes = res.faltantes
             detalle = []
-            if nodo.es_hoja:
+            examen_ignorado = bool(r.eximido) and nodo.clave == examen
+            if padre is None:
+                # La raíz es la nota final de verdad: al eximido, la NP (sin examen).
+                valor, faltantes = mostrar(r.final), r.faltantes
+                if r.eximido:
+                    detalle.append("eximido: la nota final es la NP")
+            if examen_ignorado:
+                faltantes = ()
+                celda = fila.celdas[nodo.clave]
+                valor = "" if celda.valor is None else formatear(celda.valor)
+                detalle.append("no se considera: eximido")
+            elif nodo.es_hoja:
                 celda = fila.celdas[nodo.clave]
                 if res.sin_rendir:
                     valor, detalle = "", ["no rendida: no reemplaza ninguna nota"]
@@ -193,16 +205,14 @@ class PestanaResumen(QWidget):
                     )
                 if nodo.clave in reemplazos:
                     detalle.append("reemplazada por la recuperativa")
-                if r.eximido and nodo.clave == examen:
-                    detalle.append("no se considera: eximido")
             else:
                 if nodo.peso is not None and padre is not None:
                     detalle.append(f"pesa {formatear(nodo.peso)} %")
-                if res.faltantes:
-                    detalle.append(_plural(len(res.faltantes), "nota supuesta", "notas supuestas"))
+                if faltantes:
+                    detalle.append(_plural(len(faltantes), "nota supuesta", "notas supuestas"))
             item = QTreeWidgetItem([nodo.nombre, valor, " · ".join(detalle)])
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignCenter)
-            if res.faltantes and not res.sin_rendir:
+            if faltantes and not res.sin_rendir:
                 item.setBackground(1, QBrush(COLOR_SUPUESTA))
             if nodo.clave in reemplazos:
                 fuente = item.font(1)
