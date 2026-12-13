@@ -77,6 +77,7 @@ Python puro en `dominio/`, sin Qt ni SQLite.
 - Las celdas con notas supuestas (vacías o sin grupo) se marcan, con el detalle en el texto de ayuda.
 - Al seleccionar un estudiante, abajo se ve el detalle del cálculo: el árbol con el valor de cada nodo, qué nota reemplazó la recuperativa y por qué se exime o no.
 - Contadores arriba: eximidos, deben rendir examen, «Imposible».
+- La nota requerida muestra el valor exacto en el texto de ayuda; «Imposible» en rojo; «—» a los eximidos. Si falta el examen de quien debe rendirlo, la nota final se marca como provisoria (cuenta como 1,0). Sin reglas de examen no hay NP, eximición ni requerida, y se avisa. Solo aparecen los estudiantes activos.
 
 ## Respaldo automático
 

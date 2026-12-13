@@ -418,3 +418,12 @@ def test_pestana_notas_en_la_ventana(abrir_ventana):
     assert ventana.pestanas.tabText(3) == "Notas"
     ventana.pestanas.setCurrentWidget(ventana.pestana_notas)
     assert "no tiene evaluaciones" in ventana.pestana_notas.aviso.text()
+
+
+def test_pestana_resumen_en_la_ventana(abrir_ventana):
+    ventana = abrir_ventana()
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    assert ventana.pestanas.tabText(4) == "Resumen"
+    ventana.pestanas.setCurrentWidget(ventana.pestana_resumen)
+    assert "no tiene evaluaciones" in ventana.pestana_resumen.aviso.text()
