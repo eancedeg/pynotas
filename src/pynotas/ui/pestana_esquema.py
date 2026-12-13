@@ -496,23 +496,20 @@ class PestanaEsquema(QWidget):
 
     def _confirmar_reemplazo(self) -> bool:
         notas = self.editor.notas_del_curso()
+        if not self.editor.esquema.raiz.hijos and not notas:
+            return True  # curso sin esquema todavía: no hay nada que perder
         texto = "El esquema actual del curso se reemplazará completo."
         if notas:
             texto += f"\n\n{_se_borraran(notas)}"
         return self.dialogos.confirmar("Reemplazar el esquema", texto, "Reemplazar")
 
     def aplicar_plantilla(self) -> None:
-        lista = self.editor.plantillas()
-        if not lista:
-            self.dialogos.aviso(
-                "Sin plantillas", "Todavía no hay plantillas. Usa «Guardar como plantilla…»."
-            )
-            return
+        opciones = self.editor.plantillas_disponibles()
         i = self.dialogos.elegir_de_lista(
-            "Aplicar plantilla", "Plantilla:", [p.nombre for p in lista]
+            "Aplicar plantilla", "Plantilla:", [nombre for nombre, _ in opciones]
         )
         if i is not None and self._confirmar_reemplazo():
-            self._operar(self.editor.aplicar_plantilla, lista[i].id)
+            self._operar(self.editor.aplicar, opciones[i][1])
 
     def copiar_de_otro_curso(self) -> None:
         otros = self.editor.otros_cursos()

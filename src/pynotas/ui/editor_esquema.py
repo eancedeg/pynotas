@@ -28,6 +28,7 @@ from pynotas.dominio.esquema import (
     nota,
     promedio,
 )
+from pynotas.dominio.plantillas_incluidas import PLANTILLAS_INCLUIDAS, PlantillaIncluida
 from pynotas.dominio.reglas import (
     MINIMO_COMPONENTES_POR_DEFECTO,
     NP_MINIMA_POR_DEFECTO,
@@ -307,6 +308,29 @@ class EditorEsquema:
         self.esquema, self.reglas = servicio.aplicar_plantilla(
             self.con, plantilla_id, self.curso_id
         )
+
+    def aplicar_incluida(self, plantilla: PlantillaIncluida) -> None:
+        self.esquema, self.reglas = servicio.aplicar_esquema(
+            self.con, self.curso_id, *plantilla.crear()
+        )
+
+    def plantillas_disponibles(self) -> list[tuple[str, int | PlantillaIncluida]]:
+        """Las guardadas por el usuario y las que trae la aplicación (si no las tapa una propia)."""
+        propias = self.plantillas()
+        nombres = {p.nombre.casefold() for p in propias}
+        opciones: list[tuple[str, int | PlantillaIncluida]] = [(p.nombre, p.id) for p in propias]
+        opciones += [
+            (f"{p.nombre} (incluida)", p)
+            for p in PLANTILLAS_INCLUIDAS
+            if p.nombre.casefold() not in nombres
+        ]
+        return opciones
+
+    def aplicar(self, opcion: int | PlantillaIncluida) -> None:
+        if isinstance(opcion, PlantillaIncluida):
+            self.aplicar_incluida(opcion)
+        else:
+            self.aplicar_plantilla(opcion)
 
     def copiar_de(self, otro_curso_id: int) -> None:
         self.esquema, self.reglas = servicio.copiar_esquema_de(

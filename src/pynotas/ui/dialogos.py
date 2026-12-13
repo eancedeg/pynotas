@@ -10,7 +10,17 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol
 
-from PyQt6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox, QWidget
+from PyQt6.QtWidgets import (
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFormLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QWidget,
+)
 
 from pynotas.db.repos.cursos import ResumenCurso
 from pynotas.sesion import InfoBloqueo
@@ -47,6 +57,9 @@ class Dialogos(Protocol):
     def confirmar(self, titulo: str, texto: str, boton: str) -> bool: ...
     def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None: ...
     def pedir_texto(self, titulo: str, etiqueta: str) -> str | None: ...
+    def pedir_estudiante(
+        self, titulo: str, rut: str | None, apellidos: str, nombres: str
+    ) -> tuple[str, str, str] | None: ...  # rut=None: se pide el RUT; si no, se muestra fijo
     def aviso(self, titulo: str, texto: str) -> None: ...
     def error(self, titulo: str, texto: str) -> None: ...
 
@@ -214,6 +227,33 @@ class DialogosQt:
     def pedir_texto(self, titulo: str, etiqueta: str) -> str | None:
         texto, ok = QInputDialog.getText(self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal)
         return texto.strip() if ok and texto.strip() else None
+
+    def pedir_estudiante(
+        self, titulo: str, rut: str | None, apellidos: str, nombres: str
+    ) -> tuple[str, str, str] | None:
+        dialogo = QDialog(self.padre)
+        dialogo.setWindowTitle(titulo)
+        formulario = QFormLayout(dialogo)
+        campo_rut = QLineEdit()
+        campo_rut.setPlaceholderText("12.345.678-5")
+        campo_apellidos = QLineEdit(apellidos)
+        campo_nombres = QLineEdit(nombres)
+        formulario.addRow("RUT:", campo_rut if rut is None else QLabel(rut))
+        formulario.addRow("Apellidos:", campo_apellidos)
+        formulario.addRow("Nombres:", campo_nombres)
+        botones = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        botones.accepted.connect(dialogo.accept)
+        botones.rejected.connect(dialogo.reject)
+        formulario.addRow(botones)
+        if dialogo.exec() != QDialog.DialogCode.Accepted:
+            return None
+        return (
+            rut if rut is not None else campo_rut.text(),
+            campo_apellidos.text(),
+            campo_nombres.text(),
+        )
 
     def aviso(self, titulo: str, texto: str) -> None:
         QMessageBox.information(self.padre, titulo, texto)

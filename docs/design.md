@@ -115,7 +115,7 @@ Cada nodo tiene su propio peso y su propio tipo (individual o grupal), así que 
 
 **Agrupaciones compartidas o separadas.** Por defecto, cada curso tiene una sola agrupación, «Grupos», que usan todas sus evaluaciones grupales: los grupos de laboratorio y de proyecto son los mismos y se forman una sola vez. Si en algún curso hacen falta grupos distintos, se crea una segunda agrupación (vacía o copiada de la primera para ajustarla) y se indica en el esquema qué evaluaciones la usan. Por eso la tabla `grupo` pertenece a una `agrupacion` (id, curso\_id, nombre) y no directamente al curso. La pantalla de grupos muestra un selector de agrupación solo cuando el curso tiene más de una.
 
-**Plantillas por asignatura.** El esquema de un curso se guarda como plantilla («Electricidad», «Química») y se aplica al curso del semestre siguiente, en su pestaña de esquema, con sus pesos y reglas ya puestos. También se puede copiar el esquema de otro curso. Si se modifica el esquema de un curso, la plantilla no cambia, salvo que se guarde de nuevo.
+**Plantillas por asignatura.** El esquema de un curso se guarda como plantilla («Electricidad», «Química») y se aplica al curso del semestre siguiente, en su pestaña de esquema, con sus pesos y reglas ya puestos. También se puede copiar el esquema de otro curso. Si se modifica el esquema de un curso, la plantilla no cambia, salvo que se guarde de nuevo. La aplicación trae incluidas las plantillas «Introducción a la Electricidad» y «Química», con las reglas de cálculo actuales (`dominio/plantillas_incluidas.py`); una plantilla propia con el mismo nombre la reemplaza en la lista.
 
 ## Importación del listado UFT
 

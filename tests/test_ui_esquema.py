@@ -238,7 +238,7 @@ class TestPlantillasYCopias:
         pestana.cargar(con, otro, False)
         pestana.boton_plantilla.click()
 
-        assert dialogos.opciones_vistas == ["Química"]
+        assert dialogos.opciones_vistas == ["Química", "Introducción a la Electricidad (incluida)"]
         assert "Laboratorio recuperativo" in [n.nombre for n in pestana.editor.esquema.nodos()]
 
     def test_plantilla_existente_pide_confirmar(self, abrir_pestana):
@@ -249,11 +249,19 @@ class TestPlantillasYCopias:
         assert "Ya existe la plantilla «Química»" in dialogos.ultimo_texto
         assert [p.nombre for p in pestana.editor.plantillas()] == ["Química"]
 
-    def test_sin_plantillas(self, abrir_pestana):
-        dialogos = DialogosFalsos()
+    def test_plantillas_incluidas(self, abrir_pestana):
+        dialogos = DialogosFalsos(elegir_de_lista=0)
         pestana = abrir_pestana(dialogos)
         pestana.boton_plantilla.click()
-        assert "aviso" in dialogos.llamadas
+        assert dialogos.opciones_vistas == [
+            "Introducción a la Electricidad (incluida)",
+            "Química (incluida)",
+        ]
+        assert "confirmar" not in dialogos.llamadas  # curso vacío: nada que perder
+        nombres = [n.nombre for n in pestana.editor.esquema.nodos()]
+        assert "Minicontrol 1" in nombres
+        assert len(pestana.editor.reglas) == 3
+        assert pestana.problemas.item(0).text().startswith("✔")
 
     def test_copiar_de_otro_curso(self, con, curso, abrir_pestana):
         dialogos = DialogosFalsos(elegir_de_lista=0)
@@ -269,8 +277,10 @@ class TestPlantillasYCopias:
         pestana = abrir_pestana(dialogos, con_quimica=True)
         otro = nuevo_curso(con, "3003", "Electricidad")
         pestana.cargar(con, otro, False)
+        pestana.boton_nota.click()  # ya tiene algo propio
         pestana.boton_copiar.click()
-        assert pestana.editor.esquema.raiz.hijos == []
+        assert "se reemplazará completo" in dialogos.ultimo_texto
+        assert [h.nombre for h in pestana.editor.esquema.raiz.hijos] == ["Nueva evaluación"]
 
 
 def test_solo_lectura(abrir_pestana):
@@ -281,3 +291,78 @@ def test_solo_lectura(abrir_pestana):
     for boton in (pestana.boton_nota, pestana.boton_grupo, pestana.boton_quitar,
                   pestana.boton_plantilla, pestana.boton_copiar):  # fmt: skip
         assert not boton.isEnabled()
+
+
+def firma(nodo):
+    """Estructura comparable de un árbol, sin claves."""
+    return (
+        nodo.nombre,
+        nodo.tipo,
+        nodo.peso,
+        nodo.modo,
+        nodo.redondeo,
+        tuple(firma(h) for h in nodo.hijos),
+    )
+
+
+def test_armar_electricidad_desde_cero(con, curso, abrir_pestana):
+    """Sigue, clic a clic, la guía para armar el esquema de Electricidad a mano."""
+    from pynotas.dominio.plantillas_incluidas import esquema_electricidad
+    from pynotas.dominio.reglas import Eximicion, NotaRequerida, Recuperativa
+
+    dialogos = DialogosFalsos(pedir_texto="Introducción a la Electricidad")
+    p = abrir_pestana(dialogos)
+
+    def raiz():
+        p.seleccionar(p.editor.esquema.raiz.clave)
+
+    def tipo(t):
+        p.tipo.setCurrentIndex(p.tipo.findData(t))
+        p.tipo.activated.emit(p.tipo.currentIndex())
+
+    def nueva(boton, nombre, peso=None):
+        boton.click()
+        editar(p.nombre, nombre)
+        if peso is not None:
+            editar(p.peso, peso)
+
+    # 1. Solemnes 36 %: promedio de Solemne 1, Solemne 2 y la Recuperativa
+    raiz()
+    nueva(p.boton_grupo, "Solemnes", "36")
+    nueva(p.boton_nota, "Solemne 1")
+    nueva(p.boton_nota, "Solemne 2")
+    nueva(p.boton_nota, "Recuperativa")
+    p.recuperativa.click()
+    # 2. Laboratorio 14 %: promedio de los dos minicontroles
+    raiz()
+    nueva(p.boton_grupo, "Laboratorio", "14")
+    nueva(p.boton_nota, "Minicontrol 1")
+    nueva(p.boton_nota, "Minicontrol 2")
+    # 3. Proyecto 20 %: ponderación de Entregas (grupal, 30 %) y Presentación (70 %)
+    raiz()
+    nueva(p.boton_grupo, "Proyecto", "20")
+    tipo(TipoNodo.PONDERACION)
+    nueva(p.boton_grupo, "Entregas", "30")
+    tipo(TipoNodo.PONDERACION)
+    p.modo.setCurrentIndex(p.modo.findData(Modo.GRUPAL))
+    p.modo.activated.emit(p.modo.currentIndex())
+    nueva(p.boton_nota, "Entrega 1", "30")
+    nueva(p.boton_nota, "Entrega 2")  # el peso sugerido ya es 70
+    elegir(p, "Proyecto")
+    nueva(p.boton_nota, "Presentación")  # sugerido: 70
+    # 4. Examen final 30 % (sugerido) y sus reglas
+    raiz()
+    nueva(p.boton_nota, "Examen final")
+    assert p.examen.currentText() == "Examen final"  # se preselecciona solo
+    p.eximicion.click()
+    p.nota_requerida.click()
+
+    assert p.error.isHidden()
+    assert p.problemas.item(0).text().startswith("✔")
+    assert firma(cargar_esquema(con, curso).raiz) == firma(esquema_electricidad().raiz)
+    tipos = sorted(type(r).__name__ for r in p.editor.reglas)
+    assert tipos == sorted(c.__name__ for c in (Recuperativa, Eximicion, NotaRequerida))
+
+    # 5. Guardarlo como plantilla para el próximo semestre
+    p.boton_guardar_plantilla.click()
+    assert [x.nombre for x in p.editor.plantillas()] == ["Introducción a la Electricidad"]

@@ -23,6 +23,7 @@ from pynotas.ui import arranque
 from pynotas.ui.barra_cursos import BarraCursos
 from pynotas.ui.dialogos import Dialogos, Eleccion
 from pynotas.ui.pestana_esquema import PestanaEsquema
+from pynotas.ui.pestana_estudiantes import PestanaEstudiantes
 
 
 class VentanaPrincipal(QMainWindow):
@@ -70,9 +71,9 @@ class VentanaPrincipal(QMainWindow):
         self.pestana_esquema = PestanaEsquema(self.dialogos)
         self.pestana_esquema.modificado.connect(self.actualizar_estado)
         self.pestanas.addTab(self.pestana_esquema, "Esquema")
-        self.pestanas.addTab(
-            self._pendiente("La lista de estudiantes se muestra aquí."), "Estudiantes"
-        )
+        self.pestana_estudiantes = PestanaEstudiantes(self.dialogos)
+        self.pestana_estudiantes.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_estudiantes, "Estudiantes")
         panel_curso = QWidget()
         capa = QVBoxLayout(panel_curso)
         capa.addWidget(self.titulo_curso)
@@ -97,13 +98,6 @@ class VentanaPrincipal(QMainWindow):
         capa.addWidget(self.aviso_solo_lectura)
         capa.addWidget(divisor)
         self.setCentralWidget(central)
-
-    @staticmethod
-    def _pendiente(texto: str) -> QLabel:
-        etiqueta = QLabel(texto)
-        etiqueta.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        etiqueta.setStyleSheet("color: palette(mid);")
-        return etiqueta
 
     def _crear_acciones(self) -> None:
         archivo = self.menuBar().addMenu("&Archivo")
@@ -169,11 +163,13 @@ class VentanaPrincipal(QMainWindow):
     def _mostrar_curso(self, curso_id: int | None) -> None:
         if curso_id is None:
             self.pestana_esquema.limpiar()
+            self.pestana_estudiantes.limpiar()
             self.derecha.setCurrentWidget(self.sin_cursos)
         else:
             curso = cursos.obtener_curso(self.con, curso_id)
             self.titulo_curso.setText(f"{curso.titulo} · Semestre {curso.semestre}")
             self.pestana_esquema.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.derecha.setCurrentIndex(1)
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)

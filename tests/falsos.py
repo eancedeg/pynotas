@@ -61,6 +61,10 @@ class DialogosFalsos:
     def pedir_texto(self, titulo, etiqueta):
         return self._responder("pedir_texto")
 
+    def pedir_estudiante(self, titulo, rut, apellidos, nombres):
+        self.estudiante_visto = (rut, apellidos, nombres)
+        return self._responder("pedir_estudiante")
+
     def aviso(self, titulo, texto):
         self.llamadas.append("aviso")
         self.ultimo_texto = texto

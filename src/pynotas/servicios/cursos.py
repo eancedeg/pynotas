@@ -149,6 +149,13 @@ def aplicar_plantilla(
     return guardar_esquema(con, curso_id, *_con_claves_nuevas(plantilla.esquema, plantilla.reglas))
 
 
+def aplicar_esquema(
+    con: sqlite3.Connection, curso_id: int, esquema: Esquema, reglas: list[Regla]
+) -> tuple[Esquema, list[Regla]]:
+    """Reemplaza el esquema del curso por uno dado (por ejemplo, una plantilla incluida)."""
+    return guardar_esquema(con, curso_id, *_con_claves_nuevas(esquema, reglas))
+
+
 def eliminar_plantilla(con: sqlite3.Connection, plantilla_id: int) -> None:
     with con:
         plantillas.eliminar_plantilla(con, plantilla_id)
