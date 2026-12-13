@@ -57,7 +57,7 @@ def nuevo_estudiante(con, curso, rut="123456785", **campos):
 
 
 class TestApertura:
-    def test_crea_las_13_tablas(self, con):
+    def test_crea_las_12_tablas(self, con):
         nombres = {
             f["name"] for f in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
