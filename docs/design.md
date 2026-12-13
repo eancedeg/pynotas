@@ -186,6 +186,7 @@ La prueba más exigente es la de la fase 2: con las notas anonimizadas del curso
 | Cambio de grupo con notas puestas | El estudiante conserva como excepción las notas grupales ya calificadas; las siguientes vienen de su nuevo grupo. |
 | Estudiantes sin grupo | En una evaluación grupal quedan como pendientes hasta que se les ponga una nota individual. |
 | RUT al publicar notas | Se publica el RUT completo. |
+| Nota requerida en el examen | Se muestra por estudiante en Resumen (fase 2) y se puede publicar (fase 3). A los eximidos no se les calcula; si a un estudiante le falta alguna nota distinta del examen, se indica qué falta en lugar de calcularla. Si supera 7,0 se muestra «Imposible». |
 | Distribución | Releases con PyInstaller para Linux e instalador para Windows, como los otros programas del repositorio en GitHub. |
 | Carpeta de datos | `notas.db` vive en una carpeta elegible (normalmente en Dropbox); por defecto, la carpeta de datos del sistema (Linux `~/.local/share/pynotas/`, Windows `AppData\Roaming\pynotas\`). Al cambiarla, la base se mueve y se borra la original. Cada equipo recuerda su carpeta y la aplicación abre con los cursos que tenía. |
 | Guardar | La aplicación trabaja sobre una copia local y `notas.db` solo se escribe al pulsar Guardar (`Ctrl+S`), de forma atómica. Al cerrar con cambios pendientes, pregunta. |
