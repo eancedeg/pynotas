@@ -6,7 +6,7 @@ from falsos import DialogosFalsos
 
 from pynotas.db.conexion import EN_MEMORIA, abrir
 from pynotas.db.repos.esquemas import cargar_esquema, id_de_clave
-from pynotas.dominio.esquema import Modo, TipoNodo
+from pynotas.dominio.esquema import Modo, Redondeo, TipoNodo
 from pynotas.importacion.listado_uft import FilaListado, Listado
 from pynotas.servicios import cursos as servicio
 from pynotas.ui.pestana_esquema import PestanaEsquema
@@ -346,6 +346,8 @@ def test_armar_electricidad_desde_cero(con, curso, abrir_pestana):
     tipo(TipoNodo.PONDERACION)
     p.modo.setCurrentIndex(p.modo.findData(Modo.GRUPAL))
     p.modo.activated.emit(p.modo.currentIndex())
+    p.redondeo.setCurrentIndex(p.redondeo.findData(Redondeo.NUNCA))  # como la planilla
+    p.redondeo.activated.emit(p.redondeo.currentIndex())
     nueva(p.boton_nota, "Entrega 1", "30")
     nueva(p.boton_nota, "Entrega 2")  # el peso sugerido ya es 70
     elegir(p, "Proyecto")

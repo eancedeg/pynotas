@@ -2,7 +2,15 @@
 
 from openpyxl import Workbook
 
-from pynotas.dominio.esquema import Esquema, Nodo, grupal, nota, ponderacion, promedio
+from pynotas.dominio.esquema import (
+    Esquema,
+    Nodo,
+    Redondeo,
+    grupal,
+    nota,
+    ponderacion,
+    promedio,
+)
 from pynotas.dominio.reglas import NotaRequerida, Recuperativa, eximicion_por_defecto
 
 
@@ -14,7 +22,14 @@ def _proyecto() -> Nodo:
     return ponderacion(
         "Proyecto",
         [
-            grupal(ponderacion("Entregas", [nota("Entrega 1", 30), nota("Entrega 2", 70)], 30)),
+            grupal(
+                ponderacion(
+                    "Entregas",
+                    [nota("Entrega 1", 30), nota("Entrega 2", 70)],
+                    30,
+                    redondeo=Redondeo.NUNCA,  # como la planilla: entra sin redondear
+                )
+            ),
             nota("Presentación", 70),
         ],
         20,
