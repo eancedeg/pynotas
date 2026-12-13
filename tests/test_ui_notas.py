@@ -99,7 +99,9 @@ class TestColumnas:
         pestana.elegir_rama(clave(curso[1], "Proyecto"))
         m = pestana.modelo
         editables = [t for t in titulos(pestana) if m.es_editable(indice(pestana, 0, t))]
-        assert editables == ["Presentación"]  # las entregas son grupales (paso 10)
+        pegables = [t for t in titulos(pestana) if m.es_pegable(indice(pestana, 0, t))]
+        assert editables == ["Entrega 1", "Entrega 2", "Presentación"]  # grupal: excepción
+        assert pegables == ["Presentación"]  # las grupales se pegan por grupo
 
     def test_esquema_vacio(self, qtbot, con):
         curso_id = servicio.crear_curso_con_listado(
@@ -356,3 +358,125 @@ class TestPegarPorRut:
         assert ruts_del_bloque([["1.60", "5,0"], ["7.00", "4,0"]]) is None
         assert ruts_del_bloque([["123456785"]]) is None  # una sola columna: notas
         assert ruts_del_bloque([["123456785", "5,0"], ["", ""]]) == ["123456785", ""]
+
+
+@pytest.fixture
+def con_grupos(con, curso, pestana):
+    """Grupo 1: los dos primeros estudiantes; Grupo 2: el tercero; el cuarto, sin grupo."""
+    curso_id, esquema = curso
+    agr = grupos.agrupacion_por_nombre(con, curso_id, "Grupos").id
+    g1, g2 = sg.crear_estructura(con, agr, [(2, 4)])
+    ests = [pestana.modelo.fila(i).estudiante.id for i in range(4)]
+    sg.mover(con, ests[:2], agr, g1.id)
+    sg.mover(con, ests[2:3], agr, g2.id)
+    pestana.cargar(con, curso_id, False)
+    pestana.elegir_rama(clave(esquema, "Proyecto"))
+    return g1, g2, ests
+
+
+def titulos_grupos(p):
+    m = p.modelo_grupos
+    return [m.headerData(c, Qt.Orientation.Horizontal) for c in range(m.columnCount())]
+
+
+def indice_grupo(p, fila, titulo):
+    return p.modelo_grupos.index(fila, titulos_grupos(p).index(titulo))
+
+
+class TestNotasPorGrupo:
+    def test_tabla_de_grupos_solo_con_ramas_grupales(self, pestana, curso, con_grupos):
+        assert not pestana.panel_grupos.isHidden()
+        assert titulos_grupos(pestana) == ["Grupo", "Integr.", "Entrega 1", "Entrega 2"]
+        m = pestana.modelo_grupos
+        assert [m.data(m.index(f, 1)) for f in range(2)] == ["2", "1"]
+        pestana.elegir_rama(clave(curso[1], "Solemnes"))
+        assert pestana.panel_grupos.isHidden()
+
+    def test_nota_del_grupo_llega_a_cada_integrante(self, con, pestana, con_grupos):
+        avisos = []
+        pestana.modificado.connect(lambda: avisos.append(1))
+        assert pestana.modelo_grupos.setData(indice_grupo(pestana, 0, "Entrega 1"), "5,5")
+        assert [texto(pestana, f, "Entrega 1") for f in range(4)] == ["5,5", "5,5", "", "sin grupo"]
+        assert avisos == [1]
+
+    def test_excepcion_y_volver_al_grupo(self, con, curso, pestana, con_grupos):
+        pestana.modelo_grupos.setData(indice_grupo(pestana, 0, "Entrega 1"), "5,5")
+        m = pestana.modelo
+        i = indice(pestana, 1, "Entrega 1")
+        assert m.setData(i, "6,5")
+        assert texto(pestana, 1, "Entrega 1") == "6,5"
+        assert texto(pestana, 0, "Entrega 1") == "5,5"  # el resto del grupo, igual
+        assert m.data(i, Qt.ItemDataRole.DecorationRole) is not None  # ✎
+        assert "reemplaza a la del Grupo 1" in m.data(i, Qt.ItemDataRole.ToolTipRole)
+        assert "nota individual" in pestana.estado.text()
+        sel = pestana.tabla.selectionModel()
+        sel.select(i, sel.SelectionFlag.ClearAndSelect)
+        assert pestana._excepciones_seleccionadas() == [i]
+        pestana.volver_al_grupo()
+        assert texto(pestana, 1, "Entrega 1") == "5,5"
+        assert m.data(i, Qt.ItemDataRole.DecorationRole) is None
+        assert "Vuelven a tener la nota de su grupo" in pestana.estado.text()
+
+    def test_supr_en_excepcion_vuelve_al_grupo(self, pestana, con_grupos):
+        pestana.modelo_grupos.setData(indice_grupo(pestana, 0, "Entrega 1"), "5,5")
+        i = indice(pestana, 0, "Entrega 1")
+        pestana.modelo.setData(i, "2,0")
+        otra = indice(pestana, 1, "Entrega 1")  # nota del grupo: Supr no la toca
+        sel = pestana.tabla.selectionModel()
+        sel.select(i, sel.SelectionFlag.ClearAndSelect)
+        sel.select(otra, sel.SelectionFlag.Select)
+        pestana.borrar_seleccion()
+        assert [texto(pestana, f, "Entrega 1") for f in (0, 1)] == ["5,5", "5,5"]
+
+    def test_pegar_en_columna_grupal_de_estudiantes_se_omite(self, pestana, con_grupos):
+        pestana.tabla.setCurrentIndex(indice(pestana, 0, "Entrega 1"))
+        pestana.pegar("6,0\n6,0")
+        assert texto(pestana, 0, "Entrega 1") == ""
+        assert "tabla de grupos" in pestana.estado.text()
+
+    def test_pegar_en_la_tabla_de_grupos(self, pestana, con_grupos):
+        pestana.tabla_grupos.setCurrentIndex(indice_grupo(pestana, 0, "Entrega 1"))
+        pestana.pegar_grupos("5,0\t6,0\n4,0\t3,5\n")
+        assert [texto(pestana, f, "Entrega 2") for f in range(3)] == ["6,0", "6,0", "3,5"]
+        assert "Se pegaron 4 notas de grupo" in pestana.estado.text()
+
+    def test_pegar_en_grupos_valida_todo(self, pestana, con_grupos):
+        pestana.tabla_grupos.setCurrentIndex(indice_grupo(pestana, 0, "Entrega 1"))
+        pestana.pegar_grupos("5,0\n9,0")
+        assert "No se guardó ninguna nota" in pestana.estado.text()
+        assert "Grupo 2" in pestana.estado.text()
+        pestana.pegar_grupos("5,0\n4,0\n3,0")
+        assert "el bloque tiene 3 filas y desde aquí hay 2 grupos" in pestana.estado.text()
+
+    def test_borrar_en_la_tabla_de_grupos(self, pestana, con_grupos):
+        i = indice_grupo(pestana, 1, "Entrega 2")
+        pestana.modelo_grupos.setData(i, "4,0")
+        sel = pestana.tabla_grupos.selectionModel()
+        sel.select(i, sel.SelectionFlag.ClearAndSelect)
+        pestana.borrar_grupos()
+        assert texto(pestana, 2, "Entrega 2") == ""
+
+    def test_nota_de_grupo_invalida(self, pestana, con_grupos):
+        assert not pestana.modelo_grupos.setData(indice_grupo(pestana, 0, "Entrega 1"), "0,5")
+        assert "No se guardó la nota del Grupo 1" in pestana.estado.text()
+
+    def test_colores_en_la_tabla_de_grupos(self, pestana, con_grupos):
+        i = indice_grupo(pestana, 0, "Entrega 1")
+        pestana.modelo_grupos.setData(i, "3,0")
+        fondo = pestana.modelo_grupos.data(i, Qt.ItemDataRole.BackgroundRole).color()
+        assert fondo == COLOR_REPROBADO
+        pestana.colorear.setChecked(False)
+        assert pestana.modelo_grupos.data(i, Qt.ItemDataRole.BackgroundRole) is None
+
+    def test_sin_grupos_formados(self, con, curso, pestana):
+        pestana.elegir_rama(clave(curso[1], "Entregas"))
+        assert not pestana.panel_grupos.isHidden()
+        assert "fórmalos en la pestaña Grupos" in pestana.titulo_grupos.text()
+
+    def test_solo_lectura(self, qtbot, con, curso, con_grupos):
+        p = PestanaNotas()
+        qtbot.addWidget(p)
+        p.cargar(con, curso[0], True)
+        p.elegir_rama(clave(curso[1], "Proyecto"))
+        assert not p.modelo_grupos.es_editable(indice_grupo(p, 0, "Entrega 1"))
+        assert not p.modelo.es_editable(indice(p, 0, "Entrega 1"))

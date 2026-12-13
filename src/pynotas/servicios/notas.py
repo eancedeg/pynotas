@@ -100,11 +100,14 @@ class NotasInvalidas(ValueError):
         super().__init__("; ".join(m for _, m in errores))
 
 
-def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
-    """Pone o borra varias notas de una vez (por ejemplo, al pegar desde Excel).
+@dataclass(frozen=True)
+class CambioGrupo:
+    grupo_id: int
+    evaluacion_id: int
+    texto: str | Decimal | None
 
-    Primero lee todas; si alguna no es válida no guarda ninguna (NotasInvalidas).
-    """
+
+def _leer_todas(cambios: list) -> list[Decimal | None]:
     valores, errores = [], []
     for i, cambio in enumerate(cambios):
         try:
@@ -113,6 +116,15 @@ def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
             errores.append((i, str(error)))
     if errores:
         raise NotasInvalidas(errores)
+    return valores
+
+
+def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
+    """Pone o borra varias notas de una vez (por ejemplo, al pegar desde Excel).
+
+    Primero lee todas; si alguna no es válida no guarda ninguna (NotasInvalidas).
+    """
+    valores = _leer_todas(cambios)
     with con:
         for cambio, valor in zip(cambios, valores, strict=True):
             if valor is None:
@@ -120,6 +132,42 @@ def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
             else:
                 notas.poner_nota(con, cambio.estudiante_id, cambio.evaluacion_id, valor)
     return len(cambios)
+
+
+def ingresar_varias_grupo(con: sqlite3.Connection, cambios: list[CambioGrupo]) -> int:
+    """Como ingresar_varias, para notas de grupo."""
+    valores = _leer_todas(cambios)
+    with con:
+        for cambio, valor in zip(cambios, valores, strict=True):
+            if valor is None:
+                notas.borrar_nota_grupo(con, cambio.grupo_id, cambio.evaluacion_id)
+            else:
+                notas.poner_nota_grupo(con, cambio.grupo_id, cambio.evaluacion_id, valor)
+    return len(cambios)
+
+
+@dataclass(frozen=True)
+class FilaGrupo:
+    grupo: grupos.Grupo
+    integrantes: list[Estudiante]  # activos
+    notas: dict[int, Decimal]  # evaluación → nota del grupo
+
+
+def notas_por_grupo(con: sqlite3.Connection, curso_id: int, agrupacion: str) -> list[FilaGrupo]:
+    """Grupos de la agrupación (por nombre) con sus integrantes activos y sus notas."""
+    agr = next(
+        (a for a in grupos.listar_agrupaciones(con, curso_id) if a.nombre == agrupacion), None
+    )
+    if agr is None:
+        return []
+    de_grupo = notas.notas_de_grupo_del_curso(con, curso_id)
+    activos = {e.id: e for e in estudiantes_activos(con, curso_id)}
+    filas = []
+    for g in grupos.listar_grupos(con, agr.id):
+        integrantes = [activos[i] for i in grupos.integrantes(con, g.id) if i in activos]
+        propias = {ev: v for (gid, ev), v in de_grupo.items() if gid == g.id}
+        filas.append(FilaGrupo(g, integrantes, propias))
+    return filas
 
 
 def numeros_de_grupo(con: sqlite3.Connection, curso_id: int) -> dict[int, int]:

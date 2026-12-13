@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
-from PyQt6.QtGui import QBrush, QColor, QFont
+from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPixmap
 
 from pynotas.dominio.decimales import formatear, redondear
 from pynotas.dominio.esquema import Esquema, Modo, Nodo
@@ -40,8 +40,39 @@ class Columna:
         return self.nodo.es_hoja
 
     @property
+    def grupal(self) -> bool:
+        return self.es_hoja and self.nodo.modo is Modo.GRUPAL
+
+    @property
     def editable(self) -> bool:
+        """Se escribe en todas las hojas; en una grupal, crea una excepción."""
+        return self.es_hoja
+
+    @property
+    def pegable(self) -> bool:
+        """Pegar y borrar en bloque, solo en las individuales (las grupales, por grupo)."""
         return self.es_hoja and self.nodo.modo is Modo.INDIVIDUAL
+
+
+_ICONO: QIcon | None = None
+
+
+def icono_excepcion() -> QIcon:
+    """Lápiz pequeño: nota individual que reemplaza a la del grupo."""
+    global _ICONO
+    if _ICONO is None:
+        imagen = QPixmap(12, 12)
+        imagen.fill(Qt.GlobalColor.transparent)
+        pintor = QPainter(imagen)
+        pintor.setPen(QColor("#b35c00"))
+        fuente = QFont()
+        fuente.setPixelSize(12)
+        fuente.setBold(True)
+        pintor.setFont(fuente)
+        pintor.drawText(imagen.rect(), Qt.AlignmentFlag.AlignCenter, "✎")
+        pintor.end()
+        _ICONO = QIcon(imagen)
+    return _ICONO
 
 
 def columnas_de(esquema: Esquema, clave: str) -> list[Columna]:
@@ -154,6 +185,16 @@ class ModeloNotas(QAbstractTableModel):
         col = self.columna(indice.column())
         return col is not None and col.editable and not self.solo_lectura
 
+    def es_pegable(self, indice: QModelIndex) -> bool:
+        col = self.columna(indice.column())
+        return col is not None and col.pegable and not self.solo_lectura
+
+    def celda(self, indice: QModelIndex) -> Celda | None:
+        col = self.columna(indice.column())
+        if col is None or not col.es_hoja:
+            return None
+        return self._filas[indice.row()].celdas[col.nodo.clave]
+
     def rowCount(self, parent: QModelIndex | None = None) -> int:
         return 0 if parent is not None and parent.isValid() else len(self._filas)
 
@@ -176,7 +217,10 @@ class ModeloNotas(QAbstractTableModel):
             if not col.es_hoja:
                 return f"Resultado de «{col.nodo.nombre}», calculado (no se edita)"
             if col.nodo.modo is Modo.GRUPAL:
-                return f"«{col.nodo.nombre}» es grupal: la nota es la del grupo"
+                return (
+                    f"«{col.nodo.nombre}» es grupal: se ingresa en la tabla de grupos. "
+                    "Escribir aquí le da al estudiante una nota individual (excepción)."
+                )
         return None
 
     def flags(self, indice: QModelIndex) -> Qt.ItemFlag:
@@ -251,6 +295,8 @@ class ModeloNotas(QAbstractTableModel):
             return texto
         if rol == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
+        if rol == Qt.ItemDataRole.DecorationRole:
+            return icono_excepcion() if celda.fuente is Fuente.EXCEPCION else None
         reemplazada = self._reemplazo(fila, col.nodo)
         if rol == Qt.ItemDataRole.FontRole:
             fuente = self._retirado(fila, rol) or QFont()
@@ -281,7 +327,13 @@ class ModeloNotas(QAbstractTableModel):
         if celda.fuente is Fuente.GRUPO:
             partes.append(f"Nota del Grupo {numero}")
         elif celda.fuente is Fuente.EXCEPCION:
-            partes.append(f"Nota individual: reemplaza a la del Grupo {numero}")
+            if numero is None:
+                partes.append("Nota individual (no tiene grupo)")
+            else:
+                partes.append(
+                    f"✎ Nota individual: reemplaza a la del Grupo {numero}. "
+                    "Clic derecho → «Volver a la nota del grupo» para quitarla."
+                )
         elif celda.fuente is Fuente.SIN_GRUPO:
             partes.append("No tiene grupo: cuenta como 1,0")
         elif celda.fuente is Fuente.VACIA and celda.grupo_id:
