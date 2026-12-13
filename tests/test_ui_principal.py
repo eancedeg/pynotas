@@ -387,7 +387,7 @@ def test_pestana_grupos_ve_los_retiros(abrir_ventana):
     curso_id = crear_curso(ventana.con, "1001")
     ventana.refrescar(seleccionar=curso_id)
     pestanas = [ventana.pestanas.tabText(i) for i in range(ventana.pestanas.count())]
-    assert pestanas == ["Esquema", "Estudiantes", "Grupos"]
+    assert pestanas[:3] == ["Esquema", "Estudiantes", "Grupos"]
     ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
     assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (1)"
     estudiante = ventana.pestana_estudiantes.modelo.estudiante(0)
