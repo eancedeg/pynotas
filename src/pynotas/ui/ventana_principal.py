@@ -25,6 +25,7 @@ from pynotas.ui.dialogos import Dialogos, Eleccion
 from pynotas.ui.pestana_esquema import PestanaEsquema
 from pynotas.ui.pestana_estudiantes import PestanaEstudiantes
 from pynotas.ui.pestana_grupos import PestanaGrupos
+from pynotas.ui.pestana_notas import PestanaNotas
 
 
 class VentanaPrincipal(QMainWindow):
@@ -78,6 +79,9 @@ class VentanaPrincipal(QMainWindow):
         self.pestana_grupos = PestanaGrupos(self.dialogos)
         self.pestana_grupos.modificado.connect(self.actualizar_estado)
         self.pestanas.addTab(self.pestana_grupos, "Grupos")
+        self.pestana_notas = PestanaNotas()
+        self.pestana_notas.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_notas, "Notas")
         # Lo que cambia en una pestaña (retiros, agrupaciones del esquema) se ve en las otras.
         self.pestanas.currentChanged.connect(self._al_cambiar_pestana)
         panel_curso = QWidget()
@@ -180,6 +184,8 @@ class VentanaPrincipal(QMainWindow):
         pestana = self.pestanas.currentWidget()
         if pestana is self.pestana_grupos:
             self.pestana_grupos.cargar(self.con, curso_id, self.sesion.solo_lectura)
+        elif pestana is self.pestana_notas:
+            self.pestana_notas.cargar(self.con, curso_id, self.sesion.solo_lectura)
         elif pestana is self.pestana_estudiantes:
             self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
 
@@ -188,6 +194,7 @@ class VentanaPrincipal(QMainWindow):
             self.pestana_esquema.limpiar()
             self.pestana_estudiantes.limpiar()
             self.pestana_grupos.limpiar()
+            self.pestana_notas.limpiar()
             self.derecha.setCurrentWidget(self.sin_cursos)
         else:
             curso = cursos.obtener_curso(self.con, curso_id)
@@ -195,6 +202,7 @@ class VentanaPrincipal(QMainWindow):
             self.pestana_esquema.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.pestana_grupos.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_notas.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.derecha.setCurrentIndex(1)
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)

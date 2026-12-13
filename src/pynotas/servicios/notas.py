@@ -85,6 +85,53 @@ def ingresar_nota(
             notas.poner_nota(con, estudiante_id, evaluacion_id, valor)
 
 
+@dataclass(frozen=True)
+class Cambio:
+    estudiante_id: int
+    evaluacion_id: int
+    texto: str | Decimal | None
+
+
+class NotasInvalidas(ValueError):
+    """Alguna nota de un bloque no se pudo leer; no se guardó ninguna."""
+
+    def __init__(self, errores: list[tuple[int, str]]):
+        self.errores = errores  # (posición en la lista de cambios, motivo)
+        super().__init__("; ".join(m for _, m in errores))
+
+
+def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
+    """Pone o borra varias notas de una vez (por ejemplo, al pegar desde Excel).
+
+    Primero lee todas; si alguna no es válida no guarda ninguna (NotasInvalidas).
+    """
+    valores, errores = [], []
+    for i, cambio in enumerate(cambios):
+        try:
+            valores.append(_leer(cambio.texto))
+        except ValueError as error:
+            errores.append((i, str(error)))
+    if errores:
+        raise NotasInvalidas(errores)
+    with con:
+        for cambio, valor in zip(cambios, valores, strict=True):
+            if valor is None:
+                notas.borrar_nota(con, cambio.estudiante_id, cambio.evaluacion_id)
+            else:
+                notas.poner_nota(con, cambio.estudiante_id, cambio.evaluacion_id, valor)
+    return len(cambios)
+
+
+def numeros_de_grupo(con: sqlite3.Connection, curso_id: int) -> dict[int, int]:
+    """grupo_id → número del grupo, para todo el curso."""
+    filas = con.execute(
+        """SELECT g.id, g.numero FROM grupo g JOIN agrupacion a ON a.id = g.agrupacion_id
+           WHERE a.curso_id = ?""",
+        (curso_id,),
+    ).fetchall()
+    return {f[0]: f[1] for f in filas}
+
+
 def ingresar_nota_grupo(
     con: sqlite3.Connection, grupo_id: int, evaluacion_id: int, texto: str | Decimal | None
 ) -> None:

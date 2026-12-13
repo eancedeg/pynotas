@@ -66,6 +66,8 @@ Python puro en `dominio/`, sin Qt ni SQLite.
 - Se escribe con coma o punto; se rechazan valores fuera de 1,0–7,0. La nota se muestra tal como se ingresó (5,56) y se calcula redondeada (5,6). Borrar la celda deja la nota vacía.
 - **Evaluaciones grupales:** una tabla de grupos al lado, donde se escribe la nota del grupo; en la fila de cada integrante se ve esa nota. Escribirla en la fila de un estudiante crea una excepción, con otro color y un ícono; «Volver a la nota del grupo» la quita.
 - Navegación con teclado como en la planilla: Enter baja a la fila siguiente; pegar un bloque copiado desde Excel llena varias celdas.
+- Las columnas siguen el árbol en postorden: cada resultado intermedio va después de sus notas (Entrega 1, Entrega 2, Entregas, Presentación, Proyecto). Los resultados son de solo lectura, con fondo gris; en ámbar si se calcularon con notas faltantes (1,0), con el detalle en el texto de ayuda. La nota que reemplazó la recuperativa se ve tachada.
+- Pegar es todo o nada: si una celda del bloque no es una nota válida, no se guarda ninguna y se dice cuál falló. Las celdas que caen en resultados o notas grupales se omiten. Un solo valor pegado sobre varias celdas se repite en todas. Supr borra las seleccionadas; Ctrl+C copia.
 - Los retirados se ven en gris, con la opción de ocultarlos.
 
 ## Pantalla Resumen

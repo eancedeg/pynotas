@@ -1,0 +1,348 @@
+"""Pestaña Notas: se elige una rama del esquema a la izquierda y se ingresan sus notas."""
+
+from PyQt6.QtCore import QModelIndex, Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication, QKeySequence
+from PyQt6.QtWidgets import (
+    QAbstractItemDelegate,
+    QAbstractItemView,
+    QCheckBox,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QSplitter,
+    QTableView,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from pynotas.db.repos.esquemas import id_de_clave
+from pynotas.dominio.decimales import formatear
+from pynotas.dominio.esquema import Modo, Nodo, TipoNodo
+from pynotas.servicios import notas as sn
+from pynotas.ui.modelos.notas import FIJAS, ModeloNotas
+
+_CLAVE = Qt.ItemDataRole.UserRole
+
+
+class TablaNotas(QTableView):
+    """Tabla con el teclado de la planilla: Enter baja, Supr borra, Ctrl+V pega."""
+
+    pegar = pyqtSignal()
+    borrar = pyqtSignal()
+
+    def __init__(self):
+        super().__init__()
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+            | QAbstractItemView.EditTrigger.AnyKeyPressed
+        )
+        self.verticalHeader().setVisible(False)
+
+    def bajar(self) -> None:
+        actual = self.currentIndex()
+        if actual.isValid() and actual.row() + 1 < self.model().rowCount():
+            self.setCurrentIndex(actual.siblingAtRow(actual.row() + 1))
+
+    def closeEditor(self, editor, pista) -> None:
+        super().closeEditor(editor, pista)
+        if pista == QAbstractItemDelegate.EndEditHint.SubmitModelCache:  # Enter
+            self.bajar()
+
+    def keyPressEvent(self, evento) -> None:
+        if evento.matches(QKeySequence.StandardKey.Paste):
+            self.pegar.emit()
+        elif evento.matches(QKeySequence.StandardKey.Copy):
+            self.copiar()
+        elif evento.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+            self.borrar.emit()
+        elif evento.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            # Si se estaba editando, baja closeEditor; aquí solo sin editor abierto.
+            if self.state() != QAbstractItemView.State.EditingState:
+                self.bajar()
+        else:
+            super().keyPressEvent(evento)
+
+    def copiar(self) -> None:
+        indices = self.selectedIndexes()
+        if not indices:
+            return
+        filas = sorted({i.row() for i in indices})
+        cols = sorted({i.column() for i in indices})
+        elegidos = {(i.row(), i.column()) for i in indices}
+        modelo = self.model()
+        lineas = [
+            "\t".join(
+                (modelo.data(modelo.index(f, c)) or "") if (f, c) in elegidos else "" for c in cols
+            )
+            for f in filas
+        ]
+        QGuiApplication.clipboard().setText("\n".join(lineas))
+
+
+def _titulo_nodo(nodo: Nodo, padre: Nodo | None) -> str:
+    texto = nodo.nombre
+    if padre is not None and padre.tipo is TipoNodo.PONDERACION and nodo.peso is not None:
+        texto += f" · {formatear(nodo.peso)} %"
+    if nodo.modo is Modo.GRUPAL:
+        texto += " 👥"
+    return texto
+
+
+class PestanaNotas(QWidget):
+    modificado = pyqtSignal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.con = None
+        self.curso_id: int | None = None
+        self.solo_lectura = False
+        self.clave: str | None = None
+        self.calculo: sn.CalculoCurso | None = None
+
+        self.arbol = QTreeWidget()
+        self.arbol.setHeaderHidden(True)
+        self.arbol.currentItemChanged.connect(self._al_elegir_rama)
+        izquierda = QWidget()
+        capa = QVBoxLayout(izquierda)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addWidget(QLabel("<b>Evaluaciones</b>"))
+        capa.addWidget(self.arbol)
+
+        self.aviso = QLabel()
+        self.aviso.setWordWrap(True)
+        self.aviso.setStyleSheet("color: #664d03;")
+        self.mostrar_retirados = QCheckBox("Mostrar retirados")
+        self.mostrar_retirados.setChecked(True)
+        self.mostrar_retirados.toggled.connect(self._al_filtrar)
+        self.ayuda = QLabel(
+            "Escribe la nota y Enter para bajar · Supr borra · Ctrl+V pega un bloque desde Excel"
+        )
+        self.ayuda.setStyleSheet("color: #6c757d;")
+        arriba = QHBoxLayout()
+        arriba.addWidget(self.ayuda, 1)
+        arriba.addWidget(self.mostrar_retirados)
+
+        self.modelo = ModeloNotas(self)
+        self.modelo.editar = self._editar
+        self.tabla = TablaNotas()
+        self.tabla.setModel(self.modelo)
+        self.tabla.pegar.connect(self.pegar)
+        self.tabla.borrar.connect(self.borrar_seleccion)
+        cabecera = self.tabla.horizontalHeader()
+        cabecera.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+
+        self.estado = QLabel()
+        self.estado.setWordWrap(True)
+
+        derecha = QWidget()
+        capa = QVBoxLayout(derecha)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addLayout(arriba)
+        capa.addWidget(self.aviso)
+        capa.addWidget(self.tabla, 1)
+        capa.addWidget(self.estado)
+
+        divisor = QSplitter()
+        divisor.addWidget(izquierda)
+        divisor.addWidget(derecha)
+        divisor.setStretchFactor(1, 4)
+        divisor.setSizes([220, 900])
+        capa = QVBoxLayout(self)
+        capa.addWidget(divisor)
+
+    # --- carga ---
+
+    def cargar(self, con, curso_id: int, solo_lectura: bool) -> None:
+        if curso_id != self.curso_id:
+            self.clave = None
+        self.con, self.curso_id, self.solo_lectura = con, curso_id, solo_lectura
+        self.modelo.solo_lectura = solo_lectura
+        self._mostrar_estado(None)
+        self.calculo = sn.calcular_curso(con, curso_id, incluir_retirados=True)
+        self._llenar_arbol()
+        self._mostrar_tabla()
+
+    def limpiar(self) -> None:
+        self.con = self.curso_id = self.calculo = self.clave = None
+        self.arbol.clear()
+        self.modelo.cargar(None, None)
+
+    def _llenar_arbol(self) -> None:
+        esquema = self.calculo.esquema
+        self.arbol.blockSignals(True)
+        self.arbol.clear()
+
+        def agregar(nodo: Nodo, padre_item, padre: Nodo | None):
+            item = QTreeWidgetItem([_titulo_nodo(nodo, padre)])
+            item.setData(0, _CLAVE, nodo.clave)
+            if padre_item is None:
+                self.arbol.addTopLevelItem(item)
+            else:
+                padre_item.addChild(item)
+            for hijo in nodo.hijos:
+                agregar(hijo, item, nodo)
+            return item
+
+        raiz = agregar(esquema.raiz, None, None)
+        self.arbol.expandAll()
+        claves = {n.clave for n in esquema.nodos()}
+        if self.clave not in claves:  # por defecto, la primera rama (Solemnes)
+            primera = esquema.raiz.hijos[0] if esquema.raiz.hijos else esquema.raiz
+            self.clave = primera.clave
+        actual = self._item_de(self.clave) or raiz
+        self.arbol.setCurrentItem(actual)
+        self.arbol.blockSignals(False)
+
+    def _item_de(self, clave: str) -> QTreeWidgetItem | None:
+        pila = [self.arbol.topLevelItem(i) for i in range(self.arbol.topLevelItemCount())]
+        while pila:
+            item = pila.pop()
+            if item.data(0, _CLAVE) == clave:
+                return item
+            pila.extend(item.child(i) for i in range(item.childCount()))
+        return None
+
+    def elegir_rama(self, clave: str) -> None:
+        item = self._item_de(clave)
+        if item is not None:
+            self.arbol.setCurrentItem(item)
+
+    def _al_elegir_rama(self, item, _anterior) -> None:
+        if item is None or self.calculo is None:
+            return
+        self.clave = item.data(0, _CLAVE)
+        self._mostrar_estado(None)
+        self._mostrar_tabla()
+
+    def _mostrar_tabla(self) -> None:
+        esquema = self.calculo.esquema
+        sin_notas = not esquema.raiz.hijos
+        if sin_notas:
+            self.aviso.setText(
+                "Este curso todavía no tiene evaluaciones: defínelas en la pestaña Esquema."
+            )
+        elif self.calculo.error:
+            self.aviso.setText(
+                f"⚠ Las notas se pueden ingresar, pero no se calculan: {self.calculo.error}. "
+                "Corrígelo en la pestaña Esquema."
+            )
+        else:
+            self.aviso.setText("")
+        self.aviso.setVisible(bool(self.aviso.text()))
+        numeros = sn.numeros_de_grupo(self.con, self.curso_id)
+        self.modelo.cargar(self.calculo, None if sin_notas else self.clave, numeros)
+        for c in range(len(FIJAS), self.modelo.columnCount()):
+            self.tabla.setColumnWidth(c, max(self.tabla.columnWidth(c), 64))
+        primera = self.modelo.index(0, len(FIJAS))
+        if primera.isValid():
+            self.tabla.setCurrentIndex(primera)
+
+    def _al_filtrar(self, mostrar: bool) -> None:
+        self.modelo.fijar_mostrar_retirados(mostrar)
+
+    def _recalcular(self) -> None:
+        self.calculo = sn.calcular_curso(self.con, self.curso_id, incluir_retirados=True)
+        self.modelo.actualizar(self.calculo, sn.numeros_de_grupo(self.con, self.curso_id))
+
+    def _mostrar_estado(self, texto: str | None, error: bool = False) -> None:
+        self.estado.setText(texto or "")
+        self.estado.setStyleSheet(f"color: {'#b02a37' if error else '#146c43'};")
+        self.estado.setVisible(bool(texto))
+
+    # --- editar ---
+
+    def _editar(self, fila: sn.FilaCurso, hoja: Nodo, texto: str) -> bool:
+        if self.solo_lectura:
+            return False
+        e = fila.estudiante
+        try:
+            sn.ingresar_nota(self.con, e.id, id_de_clave(hoja.clave), texto)
+        except ValueError as error:
+            self._mostrar_estado(
+                f"No se guardó la nota de {e.apellidos}, {e.nombres} en {hoja.nombre}: {error}",
+                error=True,
+            )
+            return False
+        self._mostrar_estado(None)
+        self._recalcular()
+        self.modificado.emit()
+        return True
+
+    def _cambios(self, destinos: list[tuple[QModelIndex, str]]) -> list[sn.Cambio]:
+        cambios = []
+        for indice, texto in destinos:
+            fila = self.modelo.fila(indice.row())
+            hoja = self.modelo.columna(indice.column()).nodo
+            cambios.append(sn.Cambio(fila.estudiante.id, id_de_clave(hoja.clave), texto))
+        return cambios
+
+    def _aplicar(self, destinos: list[tuple[QModelIndex, str]], omitidas: int, verbo: str) -> None:
+        if not destinos:
+            if omitidas:
+                self._mostrar_estado(
+                    "Esas celdas no se ingresan aquí (resultados o notas grupales).", error=True
+                )
+            return
+        try:
+            sn.ingresar_varias(self.con, self._cambios(destinos))
+        except sn.NotasInvalidas as error:
+            lineas = []
+            for posicion, motivo in error.errores[:3]:
+                indice = destinos[posicion][0]
+                e = self.modelo.fila(indice.row()).estudiante
+                hoja = self.modelo.columna(indice.column()).nodo
+                lineas.append(f"{e.apellidos}, {e.nombres} en {hoja.nombre}: {motivo}")
+            if len(error.errores) > 3:
+                lineas.append(f"y {len(error.errores) - 3} más")
+            self._mostrar_estado("No se guardó ninguna nota. " + " · ".join(lineas), error=True)
+            return
+        texto = f"✔ Se {verbo} {len(destinos)} " + ("nota" if len(destinos) == 1 else "notas")
+        if omitidas:
+            texto += f" · {omitidas} celdas omitidas (resultados o notas grupales)"
+        self._mostrar_estado(texto + ".")
+        self._recalcular()
+        self.modificado.emit()
+
+    def pegar(self, texto: str | None = None) -> None:
+        if self.solo_lectura:
+            return
+        if texto is None:
+            texto = QGuiApplication.clipboard().text()
+        bloque = [linea.split("\t") for linea in texto.replace("\r", "").rstrip("\n").split("\n")]
+        if not bloque or bloque == [[""]]:
+            return
+        seleccion = self.tabla.selectedIndexes()
+        if len(bloque) == 1 and len(bloque[0]) == 1 and len(seleccion) > 1:
+            # Un solo valor sobre varias celdas: se repite en todas, como en Excel.
+            objetivos = [(i, bloque[0][0]) for i in seleccion]
+        else:
+            inicio = (
+                min(seleccion, key=lambda i: (i.row(), i.column()))
+                if seleccion
+                else (self.tabla.currentIndex())
+            )
+            if not inicio.isValid():
+                return
+            objetivos = []
+            for df, valores in enumerate(bloque):
+                for dc, valor in enumerate(valores):
+                    indice = self.modelo.index(inicio.row() + df, inicio.column() + dc)
+                    if indice.isValid():
+                        objetivos.append((indice, valor.strip()))
+        destinos = [(i, v) for i, v in objetivos if self.modelo.es_editable(i)]
+        omitidas = sum(1 for i, v in objetivos if not self.modelo.es_editable(i) and v)
+        self._aplicar(destinos, omitidas, "pegaron" if len(destinos) != 1 else "pegó")
+
+    def borrar_seleccion(self) -> None:
+        if self.solo_lectura:
+            return
+        seleccion = self.tabla.selectedIndexes()
+        destinos = [
+            (i, "") for i in seleccion if self.modelo.es_editable(i) and self.modelo.data(i)
+        ]
+        if destinos:
+            self._aplicar(destinos, 0, "borraron" if len(destinos) != 1 else "borró")
