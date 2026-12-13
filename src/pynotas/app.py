@@ -4,13 +4,15 @@ import sys
 
 from PyQt6.QtWidgets import QApplication, QMainWindow
 
+from pynotas.config import fijar_nombre_aplicacion
+
 NOMBRE_APLICACION = "PyNotas"
 
 
 def crear_aplicacion(argv: list[str]) -> QApplication:
+    fijar_nombre_aplicacion()  # define las carpetas del sistema: .../pynotas
     app = QApplication(argv)
-    app.setApplicationName(NOMBRE_APLICACION)
-    app.setOrganizationName(NOMBRE_APLICACION)
+    app.setApplicationDisplayName(NOMBRE_APLICACION)
     return app
 
 
