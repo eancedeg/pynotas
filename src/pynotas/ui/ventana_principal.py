@@ -1,0 +1,283 @@
+"""Ventana principal: barra de cursos, pestañas del curso, Guardar y carpeta de datos."""
+
+from pathlib import Path
+
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QAction, QCloseEvent, QKeySequence
+from PyQt6.QtWidgets import (
+    QLabel,
+    QMainWindow,
+    QSizePolicy,
+    QSplitter,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from pynotas.config import Configuracion, ErrorAlMover, YaExisteBase
+from pynotas.db.repos import cursos
+from pynotas.servicios import cursos as servicio
+from pynotas.sesion import BloqueoPerdido, CambiadaExternamente, Sesion, leer_bloqueo
+from pynotas.ui import arranque
+from pynotas.ui.barra_cursos import BarraCursos
+from pynotas.ui.dialogos import Dialogos, Eleccion
+from pynotas.ui.pestana_esquema import PestanaEsquema
+from pynotas.ui.pestana_estudiantes import PestanaEstudiantes
+
+
+class VentanaPrincipal(QMainWindow):
+    def __init__(
+        self,
+        config: Configuracion,
+        sesion: Sesion,
+        dialogos: Dialogos,
+        carpeta_local: Path,
+        *,
+        identidad: dict | None = None,
+    ):
+        super().__init__()
+        self.config = config
+        self.sesion = sesion
+        self.dialogos = dialogos
+        self.carpeta_local = Path(carpeta_local)
+        self._identidad = identidad or {}  # equipo/usuario: solo lo usan las pruebas
+
+        self._crear_widgets()
+        self._crear_acciones()
+        self.resize(1100, 700)
+        if (geometria := config.geometria) is not None:
+            self.restoreGeometry(geometria)
+        self.refrescar(seleccionar=config.ultimo_curso)
+
+    # --- construcción ---
+
+    def _crear_widgets(self) -> None:
+        self.aviso_solo_lectura = QLabel()
+        self.aviso_solo_lectura.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum
+        )
+        self.aviso_solo_lectura.setStyleSheet(
+            "background: #fff3cd; color: #664d03; padding: 6px; border-bottom: 1px solid #ffe69c;"
+        )
+        self.aviso_solo_lectura.setWordWrap(True)
+
+        self.barra = BarraCursos()
+        self.barra.curso_elegido.connect(self._mostrar_curso)
+
+        self.titulo_curso = QLabel()
+        self.titulo_curso.setStyleSheet("font-size: 16px; font-weight: 600; padding: 4px 0;")
+        self.pestanas = QTabWidget()
+        self.pestana_esquema = PestanaEsquema(self.dialogos)
+        self.pestana_esquema.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_esquema, "Esquema")
+        self.pestana_estudiantes = PestanaEstudiantes(self.dialogos)
+        self.pestana_estudiantes.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_estudiantes, "Estudiantes")
+        panel_curso = QWidget()
+        capa = QVBoxLayout(panel_curso)
+        capa.addWidget(self.titulo_curso)
+        capa.addWidget(self.pestanas)
+
+        self.sin_cursos = QLabel("Todavía no hay cursos.\nCrea uno con Archivo → Nuevo curso…")
+        self.sin_cursos.setStyleSheet("color: palette(mid); font-size: 14px;")
+        self.sin_cursos.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        self.derecha = QStackedWidget()
+        self.derecha.addWidget(self.sin_cursos)
+        self.derecha.addWidget(panel_curso)
+
+        divisor = QSplitter()
+        divisor.addWidget(self.barra)
+        divisor.addWidget(self.derecha)
+        divisor.setStretchFactor(1, 1)
+
+        central = QWidget()
+        capa = QVBoxLayout(central)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addWidget(self.aviso_solo_lectura)
+        capa.addWidget(divisor)
+        self.setCentralWidget(central)
+
+    def _crear_acciones(self) -> None:
+        archivo = self.menuBar().addMenu("&Archivo")
+        self.accion_nuevo = QAction("&Nuevo curso…", self)
+        self.accion_nuevo.setShortcut(QKeySequence.StandardKey.New)
+        self.accion_nuevo.triggered.connect(self.nuevo_curso)
+        self.accion_guardar = QAction("&Guardar", self)
+        self.accion_guardar.setShortcut(QKeySequence.StandardKey.Save)
+        self.accion_guardar.triggered.connect(self.guardar)
+        self.accion_guardar_como = QAction("Guardar una &copia…", self)
+        self.accion_guardar_como.triggered.connect(self.guardar_como)
+        self.accion_carpeta = QAction("Cambiar &carpeta de datos…", self)
+        self.accion_carpeta.triggered.connect(self.cambiar_carpeta)
+        accion_salir = QAction("&Salir", self)
+        accion_salir.setShortcut(QKeySequence.StandardKey.Quit)
+        accion_salir.triggered.connect(self.close)
+        for accion in (self.accion_nuevo, None, self.accion_guardar, self.accion_guardar_como,
+                       None, self.accion_carpeta, None, accion_salir):  # fmt: skip
+            archivo.addSeparator() if accion is None else archivo.addAction(accion)
+
+        menu_curso = self.menuBar().addMenu("&Curso")
+        self.accion_eliminar = QAction("&Eliminar curso…", self)
+        self.accion_eliminar.triggered.connect(self.eliminar_curso)
+        menu_curso.addAction(self.accion_eliminar)
+
+        barra = self.addToolBar("Principal")
+        barra.setObjectName("barra_principal")
+        barra.setMovable(False)
+        barra.addAction(self.accion_nuevo)
+        barra.addAction(self.accion_guardar)
+
+    # --- estado ---
+
+    @property
+    def con(self):
+        return self.sesion.con
+
+    def refrescar(self, seleccionar: int | None = None) -> None:
+        """Vuelve a leer los cursos y actualiza título, acciones y avisos."""
+        if seleccionar is None:
+            seleccionar = self.barra.curso_actual()
+        self.barra.cargar(cursos.listar_cursos(self.con), seleccionar)
+        self.actualizar_estado()
+
+    def actualizar_estado(self) -> None:
+        """Título con *, acciones activas y aviso de solo lectura. Llamar tras cada cambio."""
+        solo_lectura = self.sesion.solo_lectura
+        sufijo = " (solo lectura)" if solo_lectura else ""
+        self.setWindowTitle(f"{self.config.carpeta_datos}[*]{sufijo}")
+        self.setWindowModified(self.sesion.hay_cambios)
+        self.aviso_solo_lectura.setVisible(solo_lectura)
+        if solo_lectura:
+            bloqueo = leer_bloqueo(self.sesion.ruta_base)
+            donde = f"en {bloqueo.descripcion()}" if bloqueo else "en otro equipo"
+            self.aviso_solo_lectura.setText(
+                f"Solo lectura: la base está abierta {donde}. Puedes mirar, pero no editar "
+                "ni guardar."
+            )
+        self.accion_guardar.setEnabled(not solo_lectura)
+        self.accion_nuevo.setEnabled(not solo_lectura)
+        self.accion_eliminar.setEnabled(not solo_lectura and self.barra.curso_actual() is not None)
+
+    def _mostrar_curso(self, curso_id: int | None) -> None:
+        if curso_id is None:
+            self.pestana_esquema.limpiar()
+            self.pestana_estudiantes.limpiar()
+            self.derecha.setCurrentWidget(self.sin_cursos)
+        else:
+            curso = cursos.obtener_curso(self.con, curso_id)
+            self.titulo_curso.setText(f"{curso.titulo} · Semestre {curso.semestre}")
+            self.pestana_esquema.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.derecha.setCurrentIndex(1)
+        self.config.ultimo_curso = curso_id
+        self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
+
+    # --- guardar ---
+
+    def guardar(self) -> bool:
+        """Escribe los cambios en notas.db. Devuelve True si quedó guardado."""
+        if self.sesion.solo_lectura:
+            return False
+        try:
+            self.sesion.guardar()
+        except (BloqueoPerdido, CambiadaExternamente) as error:
+            motivo = (
+                "Otro equipo tomó el control de la base."
+                if isinstance(error, BloqueoPerdido)
+                else "Otro equipo guardó cambios en la base después de que la abriste."
+            )
+            self.dialogos.error(
+                "No se guardó",
+                f"{motivo} Para no borrar sus cambios, PyNotas no escribe encima.\n\n"
+                "Puedes guardar una copia de tus cambios en otro archivo.",
+            )
+            self.guardar_como()
+            return False
+        except OSError as error:
+            self.dialogos.error("No se guardó", f"No se pudo escribir la base: {error}")
+            return False
+        finally:
+            self.actualizar_estado()
+        return True
+
+    def guardar_como(self) -> None:
+        inicial = Path.home() / "notas-copia.db"
+        ruta = self.dialogos.elegir_archivo_guardar_como(inicial)
+        if ruta is None:
+            return
+        try:
+            self.sesion.guardar_como(ruta)
+        except OSError as error:
+            self.dialogos.error("No se guardó la copia", str(error))
+
+    def _decidir_cambios_pendientes(self, accion: str) -> bool:
+        """Pregunta si guardar. Devuelve False si el usuario cancela o no se pudo guardar."""
+        if not self.sesion.hay_cambios:
+            return True
+        eleccion = self.dialogos.guardar_antes(accion)
+        if eleccion is Eleccion.GUARDAR:
+            return self.guardar()
+        return eleccion is Eleccion.DESCARTAR
+
+    # --- cursos ---
+
+    def nuevo_curso(self) -> None:
+        if self.sesion.solo_lectura:
+            return
+        curso_id = self.dialogos.nuevo_curso(self.con)
+        if curso_id is not None:
+            self.refrescar(seleccionar=curso_id)
+
+    def eliminar_curso(self) -> None:
+        curso_id = self.barra.curso_actual()
+        if curso_id is None or self.sesion.solo_lectura:
+            return
+        curso = cursos.obtener_curso(self.con, curso_id)
+        resumen = cursos.resumen_para_eliminar(self.con, curso_id)
+        if not self.dialogos.confirmar_eliminar_curso(curso.titulo, resumen):
+            return
+        servicio.eliminar_curso(self.con, curso_id)
+        self.refrescar(seleccionar=-1)
+
+    # --- carpeta de datos ---
+
+    def cambiar_carpeta(self) -> None:
+        if not self._decidir_cambios_pendientes("cambiar de carpeta"):
+            return
+        nueva = self.dialogos.elegir_carpeta("Nueva carpeta de datos", self.config.carpeta_datos)
+        if nueva is None:
+            return
+
+        self.sesion.cerrar(descartar=True)
+        try:
+            self.config.cambiar_carpeta(nueva)
+        except YaExisteBase:
+            if self.dialogos.usar_base_existente(nueva):
+                self.config.cambiar_carpeta(nueva, usar_existente=True)
+        except ErrorAlMover as error:
+            self.dialogos.error("No se cambió la carpeta", str(error))
+
+        sesion = arranque.iniciar(self.config, self.carpeta_local, self.dialogos, **self._identidad)
+        if sesion is None:
+            self.sesion = None
+            self.close()
+            return
+        self.sesion = sesion
+        self.refrescar(seleccionar=self.config.ultimo_curso)
+
+    # --- cerrar ---
+
+    def closeEvent(self, evento: QCloseEvent) -> None:
+        if self.sesion is None:
+            evento.accept()
+            return
+        if not self._decidir_cambios_pendientes("salir"):
+            evento.ignore()
+            return
+        self.config.geometria = self.saveGeometry()
+        self.config.ultimo_curso = self.barra.curso_actual()
+        self.sesion.cerrar(descartar=True)
+        self.sesion = None
+        evento.accept()

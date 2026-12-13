@@ -13,7 +13,7 @@ Problemas de la planilla actual que la aplicación resuelve:
 - Las excepciones (una nota individual distinta a la del grupo) son celdas escritas a mano, imposibles de distinguir de las calculadas.
 - Cada curso nuevo exige copiar el archivo y revisar las fórmulas a mano.
 
-**Alcance de la v1:** crear cursos, definir su esquema de evaluación e importar el listado de estudiantes que entrega la UFT. El ingreso de notas, el cálculo, los grupos, la exportación y las estadísticas quedan para las fases siguientes, pero el modelo de datos los incluye desde el principio para no tener que migrar la base después.
+**Alcance de la v1:** crear cursos con el listado de estudiantes que entrega la UFT, definir su esquema de evaluación (con plantillas) y manejar la carpeta de datos, con Guardar explícito y bloqueo entre equipos. El plan detallado está en `docs/fase1.md`. El ingreso de notas, el cálculo, los grupos, la exportación y las estadísticas quedan para las fases siguientes, pero el modelo de datos los incluye desde el principio para no tener que migrar la base después.
 
 ## Reglas de cálculo actuales
 
@@ -48,22 +48,21 @@ El motor recibe notas y devuelve resultados sin tocar la base ni la interfaz; po
 
 ## Modelo de datos (SQLite)
 
-Un solo archivo `notas.db` guarda todos los cursos. Cada nota apunta al estudiante y a la evaluación por identificador, nunca por posición de fila, así que ordenar o filtrar una vista no puede mover notas entre estudiantes.
+Un solo archivo `notas.db` guarda todos los cursos, y cada curso es autónomo: tiene sus propios estudiantes, así que un mismo RUT en Química y en Electricidad son dos registros independientes, sin verificaciones entre cursos. Cada nota apunta al estudiante y a la evaluación por identificador, nunca por posición de fila, así que ordenar o filtrar una vista no puede mover notas entre estudiantes.
 
 | Tabla | Para qué | Campos principales |
 | --- | --- | --- |
 | `curso` | Un curso dictado en un semestre | id, asignatura, NRC, sección, semestre (ej. 2026-2), institución, nota mínima de aprobación, decimales |
-| `estudiante` | Persona, compartida entre cursos | id, RUT (único, normalizado), apellidos, nombres, correo |
-| `inscripcion` | Estudiante dentro de un curso | id, curso\_id, estudiante\_id, estado (activo / retirado) |
+| `estudiante` | Estudiante de un curso (cada curso tiene los suyos) | id, curso\_id, RUT (normalizado, único dentro del curso), apellidos, nombres, estado (activo / retirado), fecha de retiro. El correo no se guarda |
 | `evaluacion` | Nodo del árbol de evaluación del curso | id, curso\_id, padre\_id, nombre, tipo (nota / promedio / ponderación), peso, orden, modo (individual / grupal), agrupacion\_id, regla de redondeo |
 | `regla` | Reglas del curso fuera del árbol | id, curso\_id, evaluacion\_id, tipo (recuperativa / eximición / nota requerida), parámetros en JSON |
 | `plantilla` | Esquema reutilizable por asignatura | id, nombre (ej. Química), árbol y reglas en JSON |
 | `agrupacion` | Una forma de agrupar el curso | id, curso\_id, nombre (ej. Grupos de laboratorio, Grupos de proyecto) |
 | `grupo` | Grupo dentro de una agrupación | id, agrupacion\_id, número, nombre |
-| `grupo_miembro` | Quién está en qué grupo | grupo\_id, inscripcion\_id (un estudiante, a lo más un grupo por agrupación) |
+| `grupo_miembro` | Quién está en qué grupo | grupo\_id, estudiante\_id (un estudiante, a lo más un grupo por agrupación) |
 | `nota_grupo` | Nota de una evaluación grupal | grupo\_id, evaluacion\_id, valor |
-| `nota` | Nota individual | inscripcion\_id, evaluacion\_id, valor, origen (manual / excepción de grupo), fecha |
-| `importacion` | Registro de cada listado importado | id, curso\_id, archivo, fecha, filas nuevas / actualizadas / retiradas |
+| `nota` | Nota individual | estudiante\_id, evaluacion\_id, valor, origen (manual / excepción de grupo), fecha |
+| `importacion` | Registro del listado importado al crear el curso (uno por curso) | id, curso\_id, archivo, fecha, filas importadas / omitidas |
 | `publicacion` | Registro de cada entrega de notas a estudiantes | id, curso\_id, fecha, evaluaciones incluidas, formato |
 
 Decisiones de diseño:
@@ -116,23 +115,24 @@ Cada nodo tiene su propio peso y su propio tipo (individual o grupal), así que 
 
 **Agrupaciones compartidas o separadas.** Por defecto, cada curso tiene una sola agrupación, «Grupos», que usan todas sus evaluaciones grupales: los grupos de laboratorio y de proyecto son los mismos y se forman una sola vez. Si en algún curso hacen falta grupos distintos, se crea una segunda agrupación (vacía o copiada de la primera para ajustarla) y se indica en el esquema qué evaluaciones la usan. Por eso la tabla `grupo` pertenece a una `agrupacion` (id, curso\_id, nombre) y no directamente al curso. La pantalla de grupos muestra un selector de agrupación solo cuando el curso tiene más de una.
 
-**Plantillas por asignatura.** El esquema de un curso se guarda como plantilla («Electricidad», «Química») y se aplica al crear el curso del semestre siguiente, con sus pesos y reglas ya puestos. Si se modifica el esquema de un curso, la plantilla no cambia, salvo que se guarde de nuevo.
+**Plantillas por asignatura.** El esquema de un curso se guarda como plantilla («Electricidad», «Química») y se aplica al curso del semestre siguiente, en su pestaña de esquema, con sus pesos y reglas ya puestos. También se puede copiar el esquema de otro curso. Si se modifica el esquema de un curso, la plantilla no cambia, salvo que se guarde de nuevo. La aplicación trae incluidas las plantillas «Introducción a la Electricidad» y «Química», con las reglas de cálculo actuales (`dominio/plantillas_incluidas.py`); una plantilla propia con el mismo nombre la reemplaza en la lista.
 
 ## Importación del listado UFT
 
-La aplicación lee el Excel de listado que entrega la universidad (por ejemplo `Listado-NRC<número>.xlsx`, hoja «Listado», columnas Apellidos, Nombres, RUT y Correo electrónico) y lo vuelve a importar cuantas veces haga falta sin duplicar estudiantes ni perder notas.
+El listado se importa **una sola vez, al crear el curso**: el diálogo «Nuevo curso» pide NRC, nombre y el Excel del listado.
+
+Formato real del Excel que exporta la plataforma de la universidad: archivo `Lista-de-estudiantes.xlsx`, hoja «Worksheet», encabezados en la fila 1 y columnas `id`, `Apellidos`, `Nombres`, `Nombre de usuario`, `Correo electrónico`, `Teléfono`, `Código oficial` y `activo`. El RUT viene en **«Nombre de usuario»**, sin puntos ni guión y con el dígito verificador pegado; Excel lo guarda como número entero, salvo cuando termina en K. El listado no trae NRC.
 
 Pasos:
 
-1. **Lectura** con `openpyxl`: busca la fila de encabezados por nombre de columna, no por posición, para tolerar columnas extra o en otro orden.
+1. **Lectura** con `openpyxl`: busca la fila de encabezados por nombre de columna, no por posición. Solo lee Apellidos, Nombres y el RUT («Nombre de usuario» o «RUT»); ignora todas las demás columnas.
 2. **Validación:** normaliza el RUT y revisa su dígito verificador; las filas con RUT inválido, vacío o repetido se muestran aparte y no se importan.
-3. **Vista previa antes de guardar,** con el resultado separado en tres grupos:
-   - estudiantes nuevos en el curso;
-   - estudiantes ya inscritos cuyos datos cambiaron (por ejemplo el correo);
-   - estudiantes inscritos que ya no aparecen en el listado, que pasan a «retirado» y conservan sus notas.
-4. **Confirmación:** se aplica todo en una sola transacción y queda anotado en la tabla `importacion`.
+3. **Vista previa** antes de crear el curso, con las filas válidas y las que tienen error.
+4. **Confirmación:** el curso y sus estudiantes se crean en una sola transacción y quedan anotados en la tabla `importacion`.
 
-Como los grupos de proyecto se forman después de comenzado el curso, el listado no trae grupo: todos los estudiantes entran sin grupo y se agrupan luego en la aplicación. Un estudiante que se agrega más tarde a un curso ya en marcha también entra sin grupo.
+Como los grupos de proyecto se forman después de comenzado el curso, el listado no trae grupo: todos los estudiantes entran sin grupo y se agrupan luego en la aplicación. Un estudiante que se agrega más tarde se ingresa a mano (RUT, apellidos, nombres) en la pestaña Estudiantes y también entra sin grupo.
+
+**Estudiantes retirados.** Si un estudiante desaparece del listado de la universidad, se marca a mano como retirado. No se borra: conserva sus notas y su grupo, se muestra en gris (con la opción de ocultarlo) y **nunca aparece al entregar notas**: publicar, exportar y estadísticas solo consideran a los estudiantes activos. Se puede volver a activo.
 
 ## Pantallas
 
@@ -140,9 +140,9 @@ La ventana principal tiene una barra lateral con los cursos agrupados por semest
 
 | Pantalla | Qué se hace ahí | Fase |
 | --- | --- | --- |
-| Cursos | Crear, duplicar (con su esquema, sin estudiantes) y archivar cursos | 1 |
+| Cursos | Crear un curso con NRC, nombre y el Excel del listado; eliminarlo al final del semestre, con confirmación | 1 |
 | Esquema de evaluación | Editar el árbol en un `QTreeView`: agregar evaluaciones, pesos, redondeo, marcar grupales, activar reglas. Avisa si los pesos de un nivel no suman 100 % | 1 |
-| Estudiantes | Ver el listado, importar desde Excel con vista previa, marcar retirados | 1 |
+| Estudiantes | Ver el listado, agregar estudiantes que llegan tarde, marcar retirados (en gris, con opción de ocultarlos) | 1 |
 | Grupos | Formar los grupos en cualquier momento del semestre | 2 |
 | Notas | Elegir una rama del árbol a la izquierda (Solemnes, Laboratorio, Proyecto…) e ingresar sus notas a la derecha; las grupales, una vez por grupo | 2 |
 | Resumen | NP, eximición, nota requerida y nota final por estudiante, con el detalle del cálculo | 2 |
@@ -181,10 +181,17 @@ La prueba más exigente es la de la fase 2: con las notas anonimizadas del curso
 | --- | --- |
 | Redondeo de notas ingresadas | La aplicación muestra cada nota con los decimales con que se ingresó (por ejemplo 5,56), pero todos los cálculos usan esa nota redondeada a 1 decimal (5,6). |
 | Sistema de la universidad | La aplicación calcula la nota según el reglamento y no registra ni compara la nota del sistema. |
-| Recuperativa de laboratorio (Química) | Reemplaza al laboratorio completo (control de entrada + informe) con la nota más baja. |
+| Recuperativa de laboratorio (Química) | Reemplaza al laboratorio completo (control de entrada + informe) con la nota más baja. El laboratorio recuperativo es una sola nota individual. |
+| Recuperativa más baja | Toda recuperativa (de solemnes, en ambos cursos, y de laboratorio en Química) **siempre** reemplaza a la nota más baja, aunque la recuperativa sea todavía más baja. |
 | Cambio de grupo con notas puestas | El estudiante conserva como excepción las notas grupales ya calificadas; las siguientes vienen de su nuevo grupo. |
 | Estudiantes sin grupo | En una evaluación grupal quedan como pendientes hasta que se les ponga una nota individual. |
 | RUT al publicar notas | Se publica el RUT completo. |
+| Nota requerida en el examen | Se muestra por estudiante en Resumen (fase 2) y se puede publicar (fase 3). A los eximidos no se les calcula; si a un estudiante le falta alguna nota distinta del examen, se indica qué falta en lugar de calcularla. Si supera 7,0 se muestra «Imposible». |
 | Distribución | Releases con PyInstaller para Linux e instalador para Windows, como los otros programas del repositorio en GitHub. |
-| Respaldo | Copia automática de `notas.db` al cerrar la aplicación, en una carpeta que se elige en la configuración. |
+| Carpeta de datos | `notas.db` vive en una carpeta elegible (normalmente en Dropbox); por defecto, la carpeta de datos del sistema (Linux `~/.local/share/pynotas/`, Windows `AppData\Roaming\pynotas\`). Al cambiarla, la base se mueve y se borra la original. Cada equipo recuerda su carpeta y la aplicación abre con los cursos que tenía. |
+| Guardar | La aplicación trabaja sobre una copia local y `notas.db` solo se escribe al pulsar Guardar (`Ctrl+S`), de forma atómica. Al cerrar con cambios pendientes, pregunta. |
+| Bloqueo entre equipos | Un archivo `notas.db.lock` impide que dos equipos editen la misma base: el segundo abre en solo lectura o toma el control con confirmación. |
+| Eliminar cursos | Al final del semestre se eliminan los cursos, con confirmación, con todo lo suyo (estudiantes, notas, grupos y esquema). Desde la fase 3 se ofrece guardar antes un Excel con todas las pestañas, como la planilla actual. |
+| Listado de estudiantes | Se importa una sola vez, al crear el curso; solo se leen apellidos, nombres y RUT. |
+| Respaldo | Copia automática de `notas.db` en una carpeta que se elige en la configuración (fase 2). |
 | Migración de la planilla | No se importan las notas del curso actual: la aplicación parte con los listados de los cursos nuevos. Las notas del curso actual, anonimizadas, se usan solo como datos de prueba del motor. |
