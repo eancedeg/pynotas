@@ -8,7 +8,7 @@ from PyQt6.QtGui import QBrush, QColor, QFont
 from pynotas.db.repos.estudiantes import Estudiante
 from pynotas.dominio.rut import formatear
 
-COLUMNAS = ("N°", "RUT", "Apellidos", "Nombres", "Estado")
+COLUMNAS = ("N°", "Apellidos", "Nombres", "RUT", "Estado")
 COLOR_RETIRADO = QColor("#8a8a8a")
 
 
@@ -66,7 +66,7 @@ class ModeloEstudiantes(QAbstractTableModel):
         if rol == Qt.ItemDataRole.DisplayRole:
             estado = "Activo" if e.activo else f"Retirado el {_fecha(e.fecha_retiro)}"
             numero = str(indice.row() + 1)
-            return (numero, formatear(e.rut), e.apellidos, e.nombres, estado)[indice.column()]
+            return (numero, e.apellidos, e.nombres, formatear(e.rut), estado)[indice.column()]
         if rol == Qt.ItemDataRole.ForegroundRole and not e.activo:
             return QBrush(COLOR_RETIRADO)
         if rol == Qt.ItemDataRole.FontRole and not e.activo:

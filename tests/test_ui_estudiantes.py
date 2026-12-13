@@ -62,9 +62,9 @@ def elegir(pestana, apellidos):
 def test_lista_ordenada_por_apellido(abrir_pestana):
     pestana = abrir_pestana()
     assert filas(pestana) == [
-        ("1", "11.111.111-1", "Apellido A", "Nombre A", "Activo"),
-        ("2", "12.345.678-5", "Apellido B", "Nombre B", "Activo"),
-        ("3", "22.222.222-2", "Apellido C", "Nombre C", "Activo"),
+        ("1", "Apellido A", "Nombre A", "11.111.111-1", "Activo"),
+        ("2", "Apellido B", "Nombre B", "12.345.678-5", "Activo"),
+        ("3", "Apellido C", "Nombre C", "22.222.222-2", "Activo"),
     ]
     assert pestana.resumen.text() == "3 estudiantes activos"
     assert not pestana.boton_retirar.isEnabled()  # sin selección
@@ -86,7 +86,7 @@ class TestRetirar:
         ]
         assert filas(pestana)[1][4].startswith("Retirado el ")
         m = pestana.modelo
-        assert m.data(m.index(1, 2), Qt.ItemDataRole.ForegroundRole).color() == COLOR_RETIRADO
+        assert m.data(m.index(1, 1), Qt.ItemDataRole.ForegroundRole).color() == COLOR_RETIRADO
         assert pestana.resumen.text() == "2 estudiantes activos · 1 retirado"
         assert pestana.boton_retirar.text() == "Volver a activo"
         assert avisos == [1]
@@ -110,7 +110,7 @@ class TestRetirar:
         elegir(pestana, "Apellido B")
         pestana.boton_retirar.click()
         pestana.mostrar_retirados.setChecked(False)
-        assert [f[2] for f in filas(pestana)] == ["Apellido A", "Apellido C"]
+        assert [f[1] for f in filas(pestana)] == ["Apellido A", "Apellido C"]
         pestana.mostrar_retirados.setChecked(True)
         assert len(filas(pestana)) == 3
 
