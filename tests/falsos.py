@@ -79,6 +79,14 @@ class DialogosFalsos:
         self.listado_visto, self.nombre_listado = listado, nombre_sugerido
         self._responder("ver_listado_grupos")
 
+    def editar_curso(self, con, curso_id):
+        accion = self._responder("editar_curso")
+        return bool(accion and accion(con, curso_id))
+
+    def reemplazar_listado(self, con, curso_id):
+        accion = self._responder("reemplazar_listado")
+        return bool(accion and accion(con, curso_id))
+
     def aviso(self, titulo, texto):
         self.llamadas.append("aviso")
         self.ultimo_texto = texto

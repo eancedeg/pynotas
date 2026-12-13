@@ -87,6 +87,50 @@ def reactivar_estudiante(con: sqlite3.Connection, estudiante_id: int) -> None:
         estudiantes.reactivar(con, estudiante_id)
 
 
+def notas_de(con: sqlite3.Connection, estudiante_ids: list[int]) -> int:
+    """Notas individuales (incluidas las excepciones) de esos estudiantes."""
+    if not estudiante_ids:
+        return 0
+    marcas = ", ".join("?" for _ in estudiante_ids)
+    return con.execute(
+        f"SELECT count(*) FROM nota WHERE estudiante_id IN ({marcas})", estudiante_ids
+    ).fetchone()[0]
+
+
+def eliminar_estudiantes(con: sqlite3.Connection, estudiante_ids: list[int]) -> int:
+    """Borra definitivamente a los estudiantes (con sus notas). Todo o nada."""
+    with con:
+        for est in estudiante_ids:
+            estudiantes.eliminar_estudiante(con, est)
+    return len(estudiante_ids)
+
+
+def reemplazar_listado(con: sqlite3.Connection, curso_id: int, listado: Listado) -> int:
+    """Cambia todos los estudiantes del curso por los del listado (si se cargó el equivocado).
+
+    Se borran los estudiantes actuales con sus notas individuales; se conservan
+    el esquema, las reglas y los grupos (vacíos). Todo en una transacción.
+    """
+    if not listado.validas:
+        raise ListadoVacio(f"{listado.archivo} no tiene estudiantes que se puedan importar")
+    with con:
+        cursos.obtener_curso(con, curso_id)
+        con.execute("DELETE FROM estudiante WHERE curso_id = ?", (curso_id,))
+        for fila in listado.validas:
+            estudiantes.agregar_estudiante(
+                con, curso_id, rut=fila.rut, apellidos=fila.apellidos, nombres=fila.nombres
+            )
+        con.execute(
+            """INSERT INTO importacion (curso_id, archivo, importadas, omitidas)
+               VALUES (?, ?, ?, ?)
+               ON CONFLICT (curso_id) DO UPDATE SET archivo = excluded.archivo,
+                   fecha = datetime('now'), importadas = excluded.importadas,
+                   omitidas = excluded.omitidas""",
+            (curso_id, listado.archivo, len(listado.validas), len(listado.con_error)),
+        )
+    return len(listado.validas)
+
+
 def corregir_nombre(
     con: sqlite3.Connection, estudiante_id: int, *, apellidos: str, nombres: str
 ) -> None:

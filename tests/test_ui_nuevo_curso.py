@@ -150,3 +150,42 @@ class TestCrear:
         assert "NRC 2345" in dialogo.error.text()
         assert len(cursos.listar_cursos(con)) == 1
         assert con.execute("SELECT count(*) FROM estudiante").fetchone()[0] == 0
+
+
+class TestDatosCurso:
+    @pytest.fixture
+    def creado(self, con, dialogo, listado_bueno):
+        completar(dialogo, nrc="9999")
+        dialogo.cargar_listado(listado_bueno)
+        dialogo.crear()
+        return dialogo.curso_id
+
+    def abrir(self, qtbot, con, curso_id):
+        from pynotas.ui.dialogo_nuevo_curso import DialogoDatosCurso
+
+        d = DialogoDatosCurso(con, curso_id)
+        qtbot.addWidget(d)
+        return d
+
+    def test_corrige_el_nrc_sin_tocar_estudiantes(self, qtbot, con, creado):
+        antes = estudiantes.listar_estudiantes(con, creado)
+        d = self.abrir(qtbot, con, creado)
+        assert d.nrc.text() == "9999"
+        d.nrc.setText("2672")
+        d.boton_guardar.click()
+        assert d.cambiado
+        assert cursos.obtener_curso(con, creado).nrc == "2672"
+        assert estudiantes.listar_estudiantes(con, creado) == antes
+
+    def test_nrc_repetido(self, qtbot, con, creado):
+        cursos.crear_curso(con, asignatura="Otro", nrc="1234", semestre="2026-2")
+        d = self.abrir(qtbot, con, creado)
+        d.nrc.setText("1234")
+        d.boton_guardar.click()
+        assert not d.cambiado
+        assert "Ya existe un curso con NRC 1234" in d.error.text()
+
+    def test_campos_vacios(self, qtbot, con, creado):
+        d = self.abrir(qtbot, con, creado)
+        d.nombre.setText("  ")
+        assert not d.boton_guardar.isEnabled()

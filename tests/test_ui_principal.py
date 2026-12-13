@@ -395,3 +395,17 @@ def test_pestana_grupos_ve_los_retiros(abrir_ventana):
     ventana.pestanas.setCurrentWidget(ventana.pestana_estudiantes)
     ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
     assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (0)"
+
+
+def test_editar_datos_del_curso(abrir_ventana):
+    def editar(con, curso_id):
+        servicio.actualizar_curso(con, curso_id, nrc="2672")
+        return True
+
+    ventana = abrir_ventana(DialogosFalsos(editar_curso=editar))
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    assert ventana.accion_editar.isEnabled()
+    ventana.accion_editar.trigger()
+    assert textos_barra(ventana) == [("Semestre 2026-2", ["Química (NRC 2672)"])]
+    assert ventana.isWindowModified()

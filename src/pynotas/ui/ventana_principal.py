@@ -125,8 +125,13 @@ class VentanaPrincipal(QMainWindow):
             archivo.addSeparator() if accion is None else archivo.addAction(accion)
 
         menu_curso = self.menuBar().addMenu("&Curso")
+        self.accion_editar = QAction("Editar &datos del curso…", self)
+        self.accion_editar.setToolTip("Corregir NRC, nombre o semestre")
+        self.accion_editar.triggered.connect(self.editar_curso)
         self.accion_eliminar = QAction("&Eliminar curso…", self)
         self.accion_eliminar.triggered.connect(self.eliminar_curso)
+        menu_curso.addAction(self.accion_editar)
+        menu_curso.addSeparator()
         menu_curso.addAction(self.accion_eliminar)
 
         barra = self.addToolBar("Principal")
@@ -164,7 +169,9 @@ class VentanaPrincipal(QMainWindow):
             )
         self.accion_guardar.setEnabled(not solo_lectura)
         self.accion_nuevo.setEnabled(not solo_lectura)
-        self.accion_eliminar.setEnabled(not solo_lectura and self.barra.curso_actual() is not None)
+        hay_curso = self.barra.curso_actual() is not None
+        self.accion_eliminar.setEnabled(not solo_lectura and hay_curso)
+        self.accion_editar.setEnabled(not solo_lectura and hay_curso)
 
     def _al_cambiar_pestana(self, _indice: int) -> None:
         curso_id = self.barra.curso_actual()
@@ -191,6 +198,7 @@ class VentanaPrincipal(QMainWindow):
             self.derecha.setCurrentIndex(1)
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
+        self.accion_editar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
 
     # --- guardar ---
 
@@ -246,6 +254,13 @@ class VentanaPrincipal(QMainWindow):
             return
         curso_id = self.dialogos.nuevo_curso(self.con)
         if curso_id is not None:
+            self.refrescar(seleccionar=curso_id)
+
+    def editar_curso(self) -> None:
+        curso_id = self.barra.curso_actual()
+        if curso_id is None or self.sesion.solo_lectura:
+            return
+        if self.dialogos.editar_curso(self.con, curso_id):
             self.refrescar(seleccionar=curso_id)
 
     def eliminar_curso(self) -> None:

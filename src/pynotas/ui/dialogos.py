@@ -53,6 +53,8 @@ class Dialogos(Protocol):
     def guardar_antes(self, accion: str) -> Eleccion: ...  # GUARDAR, DESCARTAR o CANCELAR
     def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool: ...
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None: ...  # id del curso creado
+    def reemplazar_listado(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
+    def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None: ...
     def confirmar(self, titulo: str, texto: str, boton: str) -> bool: ...
     def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None: ...
@@ -202,6 +204,20 @@ class DialogosQt:
             )
             is Eleccion.DESCARTAR
         )
+
+    def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool:
+        from pynotas.ui.dialogo_nuevo_curso import DialogoDatosCurso
+
+        dialogo = DialogoDatosCurso(con, curso_id, self.padre)
+        dialogo.exec()
+        return dialogo.cambiado
+
+    def reemplazar_listado(self, con: sqlite3.Connection, curso_id: int) -> bool:
+        from pynotas.ui.dialogo_reemplazar_listado import DialogoReemplazarListado
+
+        dialogo = DialogoReemplazarListado(con, curso_id, self.padre)
+        dialogo.exec()
+        return dialogo.reemplazados
 
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None:
         from pynotas.ui.dialogo_nuevo_curso import DialogoNuevoCurso
