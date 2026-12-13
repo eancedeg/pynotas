@@ -22,6 +22,7 @@ from pynotas.sesion import BloqueoPerdido, CambiadaExternamente, Sesion, leer_bl
 from pynotas.ui import arranque
 from pynotas.ui.barra_cursos import BarraCursos
 from pynotas.ui.dialogos import Dialogos, Eleccion
+from pynotas.ui.pestana_esquema import PestanaEsquema
 
 
 class VentanaPrincipal(QMainWindow):
@@ -66,7 +67,9 @@ class VentanaPrincipal(QMainWindow):
         self.titulo_curso = QLabel()
         self.titulo_curso.setStyleSheet("font-size: 16px; font-weight: 600; padding: 4px 0;")
         self.pestanas = QTabWidget()
-        self.pestanas.addTab(self._pendiente("El esquema de evaluación se edita aquí."), "Esquema")
+        self.pestana_esquema = PestanaEsquema(self.dialogos)
+        self.pestana_esquema.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_esquema, "Esquema")
         self.pestanas.addTab(
             self._pendiente("La lista de estudiantes se muestra aquí."), "Estudiantes"
         )
@@ -165,10 +168,12 @@ class VentanaPrincipal(QMainWindow):
 
     def _mostrar_curso(self, curso_id: int | None) -> None:
         if curso_id is None:
+            self.pestana_esquema.limpiar()
             self.derecha.setCurrentWidget(self.sin_cursos)
         else:
             curso = cursos.obtener_curso(self.con, curso_id)
             self.titulo_curso.setText(f"{curso.titulo} · Semestre {curso.semestre}")
+            self.pestana_esquema.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.derecha.setCurrentIndex(1)
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)

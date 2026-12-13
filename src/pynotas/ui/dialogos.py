@@ -10,7 +10,7 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol
 
-from PyQt6.QtWidgets import QFileDialog, QMessageBox, QWidget
+from PyQt6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox, QWidget
 
 from pynotas.db.repos.cursos import ResumenCurso
 from pynotas.sesion import InfoBloqueo
@@ -44,6 +44,9 @@ class Dialogos(Protocol):
     def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool: ...
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None: ...  # id del curso creado
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None: ...
+    def confirmar(self, titulo: str, texto: str, boton: str) -> bool: ...
+    def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None: ...
+    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None: ...
     def aviso(self, titulo: str, texto: str) -> None: ...
     def error(self, titulo: str, texto: str) -> None: ...
 
@@ -189,6 +192,28 @@ class DialogosQt:
             self.padre, "Guardar una copia", str(inicial), "Base de PyNotas (*.db)"
         )
         return Path(ruta) if ruta else None
+
+    def confirmar(self, titulo: str, texto: str, boton: str) -> bool:
+        return (
+            self._preguntar(
+                titulo,
+                texto,
+                [
+                    (boton, Eleccion.GUARDAR, Rol.DestructiveRole),
+                    ("Cancelar", Eleccion.CANCELAR, Rol.RejectRole),
+                ],
+                QMessageBox.Icon.Warning,
+            )
+            is Eleccion.GUARDAR
+        )
+
+    def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None:
+        elegido, ok = QInputDialog.getItem(self.padre, titulo, etiqueta, opciones, 0, False)
+        return opciones.index(elegido) if ok and elegido in opciones else None
+
+    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None:
+        texto, ok = QInputDialog.getText(self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal)
+        return texto.strip() if ok and texto.strip() else None
 
     def aviso(self, titulo: str, texto: str) -> None:
         QMessageBox.information(self.padre, titulo, texto)
