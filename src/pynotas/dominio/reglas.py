@@ -6,6 +6,7 @@ Este módulo define y valida sus parámetros; el cálculo es de la fase 2.
   Laboratorio en Química). Una de sus notas hijas es la recuperativa: no entra
   al promedio y, si el estudiante la tiene, reemplaza al hijo con la nota más
   baja (una solemne, o el laboratorio completo con su control e informe).
+  Reemplaza siempre, aunque la recuperativa sea más baja que esa nota.
 - **Eximición:** con NP ≥ ``np_minima`` y cada componente ≥ ``minimo_componentes``
   el estudiante no da el examen y su nota final es la NP. La NP es la
   ponderación de los componentes de la nota final distintos del examen.

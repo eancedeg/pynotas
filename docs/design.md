@@ -181,7 +181,8 @@ La prueba más exigente es la de la fase 2: con las notas anonimizadas del curso
 | --- | --- |
 | Redondeo de notas ingresadas | La aplicación muestra cada nota con los decimales con que se ingresó (por ejemplo 5,56), pero todos los cálculos usan esa nota redondeada a 1 decimal (5,6). |
 | Sistema de la universidad | La aplicación calcula la nota según el reglamento y no registra ni compara la nota del sistema. |
-| Recuperativa de laboratorio (Química) | Reemplaza al laboratorio completo (control de entrada + informe) con la nota más baja. |
+| Recuperativa de laboratorio (Química) | Reemplaza al laboratorio completo (control de entrada + informe) con la nota más baja. El laboratorio recuperativo es una sola nota individual. |
+| Recuperativa más baja | Toda recuperativa (de solemnes, en ambos cursos, y de laboratorio en Química) **siempre** reemplaza a la nota más baja, aunque la recuperativa sea todavía más baja. |
 | Cambio de grupo con notas puestas | El estudiante conserva como excepción las notas grupales ya calificadas; las siguientes vienen de su nuevo grupo. |
 | Estudiantes sin grupo | En una evaluación grupal quedan como pendientes hasta que se les ponga una nota individual. |
 | RUT al publicar notas | Se publica el RUT completo. |
