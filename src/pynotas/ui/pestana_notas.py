@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from pynotas.db.repos import cursos
 from pynotas.db.repos.esquemas import id_de_clave
 from pynotas.dominio.decimales import formatear
 from pynotas.dominio.esquema import Modo, Nodo, TipoNodo
@@ -102,6 +103,7 @@ class PestanaNotas(QWidget):
         self.solo_lectura = False
         self.clave: str | None = None
         self.calculo: sn.CalculoCurso | None = None
+        self.aprobacion = None
 
         self.arbol = QTreeWidget()
         self.arbol.setHeaderHidden(True)
@@ -118,12 +120,17 @@ class PestanaNotas(QWidget):
         self.mostrar_retirados = QCheckBox("Mostrar retirados")
         self.mostrar_retirados.setChecked(True)
         self.mostrar_retirados.toggled.connect(self._al_filtrar)
+        self.colorear = QCheckBox("Colorear aprobados")
+        self.colorear.setToolTip("Verde si la nota aprueba, rojo si no")
+        self.colorear.setChecked(True)
+        self.colorear.toggled.connect(self._al_colorear)
         self.ayuda = QLabel(
             "Escribe la nota y Enter para bajar · Supr borra · Ctrl+V pega un bloque desde Excel"
         )
         self.ayuda.setStyleSheet("color: #6c757d;")
         arriba = QHBoxLayout()
         arriba.addWidget(self.ayuda, 1)
+        arriba.addWidget(self.colorear)
         arriba.addWidget(self.mostrar_retirados)
 
         self.modelo = ModeloNotas(self)
@@ -161,6 +168,8 @@ class PestanaNotas(QWidget):
             self.clave = None
         self.con, self.curso_id, self.solo_lectura = con, curso_id, solo_lectura
         self.modelo.solo_lectura = solo_lectura
+        self.aprobacion = cursos.obtener_curso(con, curso_id).nota_aprobacion
+        self._al_colorear(self.colorear.isChecked())
         self._mostrar_estado(None)
         self.calculo = sn.calcular_curso(con, curso_id, incluir_retirados=True)
         self._llenar_arbol()
@@ -240,6 +249,9 @@ class PestanaNotas(QWidget):
         primera = self.modelo.index(0, len(FIJAS))
         if primera.isValid():
             self.tabla.setCurrentIndex(primera)
+
+    def _al_colorear(self, colorear: bool) -> None:
+        self.modelo.fijar_aprobacion(self.aprobacion if colorear else None)
 
     def _al_filtrar(self, mostrar: bool) -> None:
         self.modelo.fijar_mostrar_retirados(mostrar)

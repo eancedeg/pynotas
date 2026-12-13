@@ -15,7 +15,13 @@ from pynotas.importacion.listado_uft import FilaListado, Listado
 from pynotas.servicios import cursos as servicio
 from pynotas.servicios import grupos as sg
 from pynotas.servicios import notas as sn
-from pynotas.ui.modelos.notas import COLOR_SUPUESTA, FIJAS, columnas_de
+from pynotas.ui.modelos.notas import (
+    COLOR_APROBADO,
+    COLOR_REPROBADO,
+    COLOR_SUPUESTA,
+    FIJAS,
+    columnas_de,
+)
 from pynotas.ui.pestana_notas import PestanaNotas
 
 
@@ -261,3 +267,39 @@ def test_servicio_ingresar_varias_todo_o_nada(con, curso):
     assert notas.obtener_nota(con, est, s1) is None
     assert sn.ingresar_varias(con, [sn.Cambio(est, s1, "5,0"), sn.Cambio(est, s2, "")]) == 2
     assert str(notas.obtener_nota(con, est, s1).valor) == "5.0"
+
+
+class TestColores:
+    def fondo(self, p, fila, titulo):
+        brocha = p.modelo.data(indice(p, fila, titulo), Qt.ItemDataRole.BackgroundRole)
+        return None if brocha is None else brocha.color()
+
+    def test_verde_si_aprueba_rojo_si_no(self, pestana):
+        m = pestana.modelo
+        m.setData(indice(pestana, 0, "Solemne 1"), "3,95")  # se calcula como 4,0
+        m.setData(indice(pestana, 0, "Solemne 2"), "3,94")
+        m.setData(indice(pestana, 1, "Solemne 1"), "6,0")
+        m.setData(indice(pestana, 1, "Solemne 2"), "2,0")
+        assert self.fondo(pestana, 0, "Solemne 1") == COLOR_APROBADO
+        assert self.fondo(pestana, 0, "Solemne 2") == COLOR_REPROBADO
+        assert self.fondo(pestana, 1, "Solemnes") == COLOR_APROBADO  # 4,0
+        assert self.fondo(pestana, 2, "Solemne 1") is None  # vacía: sin color
+        assert self.fondo(pestana, 2, "Solemnes") == COLOR_SUPUESTA  # faltantes
+
+    def test_se_pueden_apagar(self, pestana):
+        pestana.modelo.setData(indice(pestana, 0, "Solemne 1"), "6,0")
+        pestana.colorear.setChecked(False)
+        assert self.fondo(pestana, 0, "Solemne 1") is None
+
+    def test_retirados_sin_color(self, con, curso, pestana):
+        pestana.modelo.setData(indice(pestana, 0, "Solemne 1"), "6,0")
+        servicio.retirar_estudiante(con, pestana.modelo.fila(0).estudiante.id)
+        pestana.cargar(con, curso[0], False)
+        fila = pestana.modelo.fila_de(pestana.calculo.filas[0].estudiante.id)
+        retirado = next(
+            i
+            for i in range(pestana.modelo.rowCount())
+            if not pestana.modelo.fila(i).estudiante.activo
+        )
+        assert fila is not None
+        assert self.fondo(pestana, retirado, "Solemne 1") is None

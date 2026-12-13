@@ -13,7 +13,7 @@ from decimal import Decimal
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont
 
-from pynotas.dominio.decimales import formatear
+from pynotas.dominio.decimales import formatear, redondear
 from pynotas.dominio.esquema import Esquema, Modo, Nodo
 from pynotas.dominio.motor import Ausencia, Faltante, Resultado
 from pynotas.servicios.notas import CalculoCurso, Celda, FilaCurso, Fuente
@@ -21,7 +21,9 @@ from pynotas.servicios.notas import CalculoCurso, Celda, FilaCurso, Fuente
 FIJAS = ("N°", "Apellidos", "Nombres")
 COLOR_RETIRADO = QColor("#8a8a8a")
 COLOR_RESULTADO = QColor("#eef1f4")
-COLOR_SUPUESTA = QColor("#fff3cd")  # resultado calculado con notas faltantes (1,0)
+COLOR_SUPUESTA = QColor("#ffe69c")  # resultado calculado con notas faltantes (1,0)
+COLOR_APROBADO = QColor("#a8dcb0")
+COLOR_REPROBADO = QColor("#f4a6a6")
 COLOR_GRUPO = QColor("#e3eefb")  # nota que viene del grupo
 COLOR_EXCEPCION = QColor("#fde2c8")  # nota individual que reemplaza a la del grupo
 
@@ -90,6 +92,8 @@ class ModeloNotas(QAbstractTableModel):
         self.mostrar_retirados = True
         self.solo_lectura = False
         self.numeros_grupo: dict[int, int] = {}
+        # Verde/rojo según la nota de aprobación (None: sin colores).
+        self.aprobacion: Decimal | None = Decimal("4.0")
         # Lo pone la pestaña: guarda la nota y devuelve si se aceptó.
         self.editar: Callable[[FilaCurso, Nodo, str], bool] | None = None
 
@@ -213,6 +217,20 @@ class ModeloNotas(QAbstractTableModel):
             return "Retirado: no aparece al entregar notas"
         return self._retirado(fila, rol)
 
+    def fijar_aprobacion(self, aprobacion: Decimal | None) -> None:
+        self.aprobacion = aprobacion
+        if self.rowCount() and self.columnCount():
+            self.dataChanged.emit(
+                self.index(0, 0), self.index(self.rowCount() - 1, self.columnCount() - 1)
+            )
+
+    def _color_aprobacion(self, fila: FilaCurso, valor: Decimal | None) -> QBrush | None:
+        """Verde si aprueba, rojo si no; se compara la nota a 1 decimal (3,95 aprueba)."""
+        if self.aprobacion is None or valor is None or not fila.estudiante.activo:
+            return None
+        aprueba = redondear(valor, 1) >= self.aprobacion
+        return QBrush(COLOR_APROBADO if aprueba else COLOR_REPROBADO)
+
     def _reemplazo(self, fila: FilaCurso, nodo: Nodo) -> Resultado | None:
         """El resultado del padre, si la recuperativa reemplazó a esta nota."""
         if fila.resultado is None:
@@ -242,6 +260,8 @@ class ModeloNotas(QAbstractTableModel):
                 fuente.setItalic(True)
             return fuente
         if rol == Qt.ItemDataRole.BackgroundRole:
+            if (color := self._color_aprobacion(fila, celda.valor)) is not None:
+                return color
             if celda.fuente is Fuente.GRUPO:
                 return QBrush(COLOR_GRUPO)
             if celda.fuente is Fuente.EXCEPCION:
@@ -291,7 +311,9 @@ class ModeloNotas(QAbstractTableModel):
         if rol == Qt.ItemDataRole.TextAlignmentRole:
             return Qt.AlignmentFlag.AlignCenter
         if rol == Qt.ItemDataRole.BackgroundRole:
-            return QBrush(COLOR_SUPUESTA if faltantes else COLOR_RESULTADO)
+            if faltantes:
+                return QBrush(COLOR_SUPUESTA)
+            return self._color_aprobacion(fila, valor) or QBrush(COLOR_RESULTADO)
         if rol == Qt.ItemDataRole.FontRole:
             fuente = self._retirado(fila, rol) or QFont()
             fuente.setBold(col.seleccionada)
