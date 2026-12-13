@@ -161,6 +161,10 @@ class PestanaEsquema(QWidget):
         form.addRow("Tipo:", self.tipo)
         form.addRow("Peso (%):", self.peso)
         form.addRow("Modo:", self.modo)
+        self.nota_modo = QLabel()
+        self.nota_modo.setWordWrap(True)
+        self.nota_modo.setStyleSheet("color: #664d03;")
+        form.addRow(self.nota_modo)
         form.addRow("Agrupación:", self.agrupacion)
         form.addRow("Redondeo:", self.redondeo)
         form.addRow("Decimales:", self.decimales)
@@ -310,7 +314,17 @@ class PestanaEsquema(QWidget):
         self.peso.setText("" if nodo.peso is None or not con_peso else formatear(nodo.peso))
         self.peso.setToolTip("" if con_peso else "Solo lleva peso dentro de una ponderación")
         self.modo.setCurrentIndex(self.modo.findData(nodo.modo))
-        self.modo.setEnabled(padre is None or padre.modo is Modo.INDIVIDUAL)
+        heredado = self._grupal_por(clave)
+        self.modo.setEnabled(heredado is None)
+        self.nota_modo.setText(
+            ""
+            if heredado is None
+            else f"Es grupal porque está dentro de «{heredado.nombre}», que es grupal. "
+            f"Para que sea individual, selecciona «{heredado.nombre}» y cámbialo a Individual; "
+            "después vuelve aquí y cámbiala a Individual."
+        )
+        self.nota_modo.setVisible(heredado is not None)
+        self.modo.setToolTip(self.nota_modo.text())
         self.agrupacion.clear()
         self.agrupacion.addItems(self.editor.agrupaciones())
         self.agrupacion.setCurrentText(nodo.agrupacion or "Grupos")
@@ -332,6 +346,16 @@ class PestanaEsquema(QWidget):
             self.recuperativa.setText(
                 f"Es recuperativa: reemplaza a la nota más baja de «{padre.nombre}»"
             )
+
+    def _grupal_por(self, clave: str):
+        """El antepasado grupal más alto que obliga a esta evaluación a ser grupal, si hay."""
+        culpable = None
+        padre = self.editor.padre(clave)
+        while padre is not None:
+            if padre.modo is Modo.GRUPAL:
+                culpable = padre
+            padre = self.editor.padre(padre.clave)
+        return culpable
 
     def _mostrar_reglas(self) -> None:
         self.examen.clear()

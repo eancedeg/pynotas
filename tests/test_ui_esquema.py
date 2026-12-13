@@ -366,3 +366,31 @@ def test_armar_electricidad_desde_cero(con, curso, abrir_pestana):
     # 5. Guardarlo como plantilla para el próximo semestre
     p.boton_guardar_plantilla.click()
     assert [x.nombre for x in p.editor.plantillas()] == ["Introducción a la Electricidad"]
+
+
+def test_proyecto_grupal_por_error(abrir_pestana):
+    """Caso real: se marcó Proyecto como grupal y Presentación quedó bloqueada en Grupal."""
+    p = abrir_pestana(con_quimica=True)
+
+    def modo(nombre, m):
+        elegir(p, nombre)
+        p.modo.setCurrentIndex(p.modo.findData(m))
+        p.modo.activated.emit(p.modo.currentIndex())
+
+    modo("Proyecto", Modo.GRUPAL)
+    elegir(p, "Presentación")
+    assert not p.modo.isEnabled()
+    assert "dentro de «Proyecto», que es grupal" in p.nota_modo.text()
+    assert not p.nota_modo.isHidden()
+
+    modo("Proyecto", Modo.INDIVIDUAL)  # sus hijos conservan su modo
+    modo("Presentación", Modo.INDIVIDUAL)
+    esquema = p.editor.esquema
+    modos = {n: buscar(esquema, n).modo for n in ("Proyecto", "Entregas", "Presentación")}
+    assert modos == {
+        "Proyecto": Modo.INDIVIDUAL,
+        "Entregas": Modo.GRUPAL,
+        "Presentación": Modo.INDIVIDUAL,
+    }
+    assert p.nota_modo.isHidden()
+    assert p.problemas.item(0).text().startswith("✔")
