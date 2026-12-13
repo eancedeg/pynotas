@@ -106,7 +106,7 @@ class VentanaPrincipal(QMainWindow):
         archivo = self.menuBar().addMenu("&Archivo")
         self.accion_nuevo = QAction("&Nuevo curso…", self)
         self.accion_nuevo.setShortcut(QKeySequence.StandardKey.New)
-        self.accion_nuevo.setEnabled(False)  # llega en el paso 12
+        self.accion_nuevo.triggered.connect(self.nuevo_curso)
         self.accion_guardar = QAction("&Guardar", self)
         self.accion_guardar.setShortcut(QKeySequence.StandardKey.Save)
         self.accion_guardar.triggered.connect(self.guardar)
@@ -160,6 +160,7 @@ class VentanaPrincipal(QMainWindow):
                 "ni guardar."
             )
         self.accion_guardar.setEnabled(not solo_lectura)
+        self.accion_nuevo.setEnabled(not solo_lectura)
         self.accion_eliminar.setEnabled(not solo_lectura and self.barra.curso_actual() is not None)
 
     def _mostrar_curso(self, curso_id: int | None) -> None:
@@ -220,6 +221,13 @@ class VentanaPrincipal(QMainWindow):
         return eleccion is Eleccion.DESCARTAR
 
     # --- cursos ---
+
+    def nuevo_curso(self) -> None:
+        if self.sesion.solo_lectura:
+            return
+        curso_id = self.dialogos.nuevo_curso(self.con)
+        if curso_id is not None:
+            self.refrescar(seleccionar=curso_id)
 
     def eliminar_curso(self) -> None:
         curso_id = self.barra.curso_actual()

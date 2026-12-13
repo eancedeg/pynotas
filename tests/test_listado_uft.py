@@ -5,37 +5,10 @@ RUT en «Nombre de usuario» como entero o como texto si termina en K.
 """
 
 import pytest
+from ejemplos import ENCABEZADOS_REALES, crear_listado, fila_real
 from openpyxl import Workbook
 
 from pynotas.importacion.listado_uft import ListadoInvalido, leer_listado
-
-ENCABEZADOS_REALES = (
-    "id",
-    "Apellidos",
-    "Nombres",
-    "Nombre de usuario",
-    "Correo electrónico",
-    "Teléfono",
-    "Código oficial",
-    "activo",
-)
-
-
-def fila_real(rut, apellidos="Apellido Ficticio", nombres="Nombre Ficticio", id_=900001):
-    return (id_, apellidos, nombres, rut, "ficticio@correo.invalid", None, None, 1)
-
-
-def crear_listado(ruta, filas, encabezados=ENCABEZADOS_REALES, hoja="Worksheet", antes=()):
-    libro = Workbook()
-    hoja_activa = libro.active
-    hoja_activa.title = hoja
-    for fila in antes:
-        hoja_activa.append(fila)
-    hoja_activa.append(encabezados)
-    for fila in filas:
-        hoja_activa.append(fila)
-    libro.save(ruta)
-    return ruta
 
 
 @pytest.fixture

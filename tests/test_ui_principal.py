@@ -60,6 +60,10 @@ class DialogosFalsos:
         self.resumen_visto = resumen
         return self._responder("confirmar_eliminar_curso", False)
 
+    def nuevo_curso(self, con):
+        crear = self._responder("nuevo_curso")
+        return None if crear is None else crear(con)
+
     def elegir_archivo_guardar_como(self, inicial):
         return self._responder("elegir_archivo_guardar_como")
 
@@ -349,6 +353,7 @@ class TestDosEquipos:
             assert "PC-CASA" in oficina.aviso_solo_lectura.text()
             assert not oficina.accion_guardar.isEnabled()
             assert not oficina.accion_eliminar.isEnabled()
+            assert not oficina.accion_nuevo.isEnabled()
             assert textos_barra(oficina) == [("Semestre 2026-2", ["Química (NRC 1001)"])]
         finally:
             oficina.sesion.cerrar()
@@ -408,3 +413,24 @@ class TestCambiarCarpeta:
         ventana.accion_carpeta.trigger()
         assert config.carpeta_datos == Path(dropbox).resolve()
         assert (local / NOMBRE_BASE).exists()  # la anterior no se borra
+
+
+class TestNuevoCurso:
+    def test_crea_y_selecciona_el_curso(self, abrir_ventana):
+        dialogos = DialogosFalsos(
+            nuevo_curso=lambda con: crear_curso(con, "7007", "2026-2", "Física")
+        )
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        ventana.refrescar()
+
+        ventana.accion_nuevo.trigger()
+
+        assert ventana.titulo_curso.text().startswith("Física (NRC 7007)")
+        assert ventana.isWindowModified()
+
+    def test_cancelar(self, abrir_ventana):
+        ventana = abrir_ventana(DialogosFalsos(nuevo_curso=None))
+        ventana.accion_nuevo.trigger()
+        assert cursos.listar_cursos(ventana.con) == []
+        assert not ventana.isWindowModified()

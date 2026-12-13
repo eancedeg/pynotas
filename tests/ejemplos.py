@@ -1,4 +1,6 @@
-"""Esquemas y reglas de ejemplo del diseño, compartidos por las pruebas."""
+"""Esquemas, reglas y listados de ejemplo, compartidos por las pruebas (datos ficticios)."""
+
+from openpyxl import Workbook
 
 from pynotas.dominio.esquema import Esquema, Nodo, grupal, nota, ponderacion, promedio
 from pynotas.dominio.reglas import NotaRequerida, Recuperativa, eximicion_por_defecto
@@ -80,3 +82,34 @@ def reglas_del_diseno(esquema: Esquema) -> list:
     if recup_lab:
         reglas.append(Recuperativa(buscar(esquema, "Laboratorio").clave, recup_lab[0].clave))
     return reglas
+
+
+# --- listados con el formato real de la universidad ---
+
+ENCABEZADOS_REALES = (
+    "id",
+    "Apellidos",
+    "Nombres",
+    "Nombre de usuario",
+    "Correo electrónico",
+    "Teléfono",
+    "Código oficial",
+    "activo",
+)
+
+
+def fila_real(rut, apellidos="Apellido Ficticio", nombres="Nombre Ficticio", id_=900001):
+    return (id_, apellidos, nombres, rut, "ficticio@correo.invalid", None, None, 1)
+
+
+def crear_listado(ruta, filas, encabezados=ENCABEZADOS_REALES, hoja="Worksheet", antes=()):
+    libro = Workbook()
+    hoja_activa = libro.active
+    hoja_activa.title = hoja
+    for fila in antes:
+        hoja_activa.append(fila)
+    hoja_activa.append(encabezados)
+    for fila in filas:
+        hoja_activa.append(fila)
+    libro.save(ruta)
+    return ruta

@@ -5,6 +5,7 @@ un objeto ``Dialogos``. ``DialogosQt`` muestra los diálogos reales; las
 pruebas usan uno falso con respuestas fijas.
 """
 
+import sqlite3
 from enum import Enum, auto
 from pathlib import Path
 from typing import Protocol
@@ -41,6 +42,7 @@ class Dialogos(Protocol):
     def recuperar_cambios(self) -> Eleccion: ...  # RECUPERAR, DESCARTAR o CANCELAR
     def guardar_antes(self, accion: str) -> Eleccion: ...  # GUARDAR, DESCARTAR o CANCELAR
     def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool: ...
+    def nuevo_curso(self, con: sqlite3.Connection) -> int | None: ...  # id del curso creado
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None: ...
     def aviso(self, titulo: str, texto: str) -> None: ...
     def error(self, titulo: str, texto: str) -> None: ...
@@ -175,6 +177,12 @@ class DialogosQt:
             )
             is Eleccion.DESCARTAR
         )
+
+    def nuevo_curso(self, con: sqlite3.Connection) -> int | None:
+        from pynotas.ui.dialogo_nuevo_curso import DialogoNuevoCurso
+
+        dialogo = DialogoNuevoCurso(con, self.padre)
+        return dialogo.curso_id if dialogo.exec() == DialogoNuevoCurso.DialogCode.Accepted else None
 
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None:
         ruta, _ = QFileDialog.getSaveFileName(
