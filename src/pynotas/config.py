@@ -80,7 +80,7 @@ def _verificar_base(ruta: Path) -> None:
         raise ErrorAlMover(f"La copia en {ruta} no es una base válida") from error
     finally:
         con.close()
-    if integridad != "ok" or version != VERSION_ESQUEMA:
+    if integridad != "ok" or not 1 <= version <= VERSION_ESQUEMA:
         raise ErrorAlMover(f"La copia en {ruta} no quedó íntegra")
 
 

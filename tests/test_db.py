@@ -334,3 +334,33 @@ def test_una_importacion_por_curso(con, curso):
 def test_formato_de_publicacion(con, curso):
     with pytest.raises(sqlite3.IntegrityError):
         insertar(con, "publicacion", curso_id=curso, evaluaciones="[1]", formato="docx")
+
+
+def test_migra_una_base_de_la_version_1(tmp_path):
+    """Una notas.db de la fase 1 se actualiza sola al abrirla, sin perder datos."""
+    import re
+    import sqlite3
+
+    from pynotas.db.conexion import _script_esquema
+
+    script_v1 = re.sub(r"\n\s*capacidad INTEGER[^\n]*", "", _script_esquema())
+    script_v1 = script_v1.replace("PRAGMA user_version = 2;", "PRAGMA user_version = 1;")
+    ruta = tmp_path / "notas.db"
+    vieja = sqlite3.connect(ruta)
+    vieja.executescript(script_v1)
+    vieja.execute("PRAGMA foreign_keys = ON")
+    vieja.execute("INSERT INTO curso (asignatura, nrc, semestre) VALUES ('X', '1', '2026-2')")
+    vieja.execute("INSERT INTO agrupacion (curso_id, nombre) VALUES (1, 'Grupos')")
+    vieja.execute("INSERT INTO grupo (agrupacion_id, numero) VALUES (1, 1)")
+    vieja.commit()
+    assert "capacidad" not in [c[1] for c in vieja.execute("PRAGMA table_info(grupo)")]
+    vieja.close()
+
+    con = abrir(ruta)
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert dict(con.execute("SELECT numero, capacidad FROM grupo").fetchone()) == {
+        "numero": 1, "capacidad": None,
+    }  # fmt: skip
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute("UPDATE grupo SET capacidad = 0")
+    con.close()

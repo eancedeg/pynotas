@@ -7,7 +7,6 @@ cambio de grupo nunca altera notas ya puestas; las evaluaciones siguientes
 vienen de su nuevo grupo.
 """
 
-import math
 import random
 import sqlite3
 from collections.abc import Sequence
@@ -141,40 +140,98 @@ def eliminar_grupo(con: sqlite3.Connection, grupo_id: int) -> int:
         return conservadas
 
 
-# --- al azar ---------------------------------------------------------------------
+# --- estructura y relleno al azar ---------------------------------------------------
 
 
-def proponer_al_azar(
-    estudiantes: Sequence[Estudiante], tamano: int, azar: random.Random | None = None
-) -> list[list[Estudiante]]:
-    """Reparte en grupos de ``tamano`` o uno menos (nunca un grupo muy chico al final).
-
-    Por ejemplo, 10 estudiantes en grupos de 3 → 3, 3, 2, 2.
-    """
-    if tamano < 1:
-        raise ValueError("El tamaño del grupo debe ser al menos 1")
-    if not estudiantes:
-        return []
-    lista = list(estudiantes)
-    (azar or random.SystemRandom()).shuffle(lista)
-    cantidad = math.ceil(len(lista) / tamano)
-    return [lista[i::cantidad] for i in range(cantidad)]
-
-
-def crear_grupos_propuestos(
-    con: sqlite3.Connection, agrupacion_id: int, propuesta: Sequence[Sequence[Estudiante]]
+def crear_estructura(
+    con: sqlite3.Connection, agrupacion_id: int, bloques: Sequence[tuple[int, int]]
 ) -> list[grupos.Grupo]:
-    """Crea un grupo nuevo por cada grupo de la propuesta (ya revisada a mano)."""
+    """Crea los grupos de una vez: ``[(5, 5), (4, 4)]`` → 5 grupos de 5 y 4 grupos de 4.
+
+    Los grupos nuevos se numeran a continuación de los que ya existan.
+    """
+    if not bloques:
+        raise ValueError("Indica cuántos grupos crear")
+    for cantidad, integrantes in bloques:
+        if cantidad < 1 or integrantes < 1:
+            raise ValueError("La cantidad de grupos y de integrantes debe ser al menos 1")
     with con:
-        creados = []
-        for integrantes in propuesta:
-            if not integrantes:
-                continue
-            g = grupos.crear_grupo(con, agrupacion_id)
-            for e in integrantes:
+        return [
+            grupos.crear_grupo(con, agrupacion_id, capacidad=integrantes)
+            for cantidad, integrantes in bloques
+            for _ in range(cantidad)
+        ]
+
+
+def cambiar_capacidad(con: sqlite3.Connection, grupo_id: int, capacidad: int | None) -> None:
+    with con:
+        grupos.cambiar_capacidad(con, grupo_id, capacidad)
+
+
+@dataclass(frozen=True)
+class PropuestaRelleno:
+    asignaciones: dict[int, list[Estudiante]]  # grupo → estudiantes que se le agregan
+    sin_cupo: list[Estudiante]  # no alcanzaron los cupos libres
+    grupos_sin_cupo_definido: int  # grupos que no se rellenan porque no tienen cupo
+
+    @property
+    def total(self) -> int:
+        return sum(len(v) for v in self.asignaciones.values())
+
+
+def proponer_relleno(
+    con: sqlite3.Connection,
+    curso_id: int,
+    agrupacion_id: int,
+    azar: random.Random | None = None,
+) -> PropuestaRelleno:
+    """Reparte al azar a los activos sin grupo en los cupos libres.
+
+    Cada estudiante va al grupo con más cupos libres (empate al azar), así los
+    grupos quedan parejos. No guarda nada: se revisa y luego se confirma.
+    Los retirados no ocupan cupo.
+    """
+    azar = azar or random.SystemRandom()
+    pendientes = sin_grupo(con, curso_id, agrupacion_id)
+    azar.shuffle(pendientes)
+    libres: dict[int, int] = {}
+    sin_definir = 0
+    for g in grupos_de(con, curso_id, agrupacion_id):
+        if g.grupo.capacidad is None:
+            sin_definir += 1
+            continue
+        activos = sum(e.activo for e in g.integrantes)
+        if g.grupo.capacidad > activos:
+            libres[g.grupo.id] = g.grupo.capacidad - activos
+
+    asignaciones: dict[int, list[Estudiante]] = {}
+    sin_cupo = []
+    for est in pendientes:
+        if not libres:
+            sin_cupo.append(est)
+            continue
+        mayor = max(libres.values())
+        elegido = azar.choice([g for g, n in libres.items() if n == mayor])
+        asignaciones.setdefault(elegido, []).append(est)
+        libres[elegido] -= 1
+        if libres[elegido] == 0:
+            del libres[elegido]
+    return PropuestaRelleno(asignaciones, sin_cupo, sin_definir)
+
+
+def confirmar_relleno(
+    con: sqlite3.Connection, agrupacion_id: int, asignaciones: dict[int, Sequence[Estudiante]]
+) -> int:
+    """Aplica la propuesta (quizá corregida a mano). Devuelve cuántos se asignaron."""
+    total = 0
+    with con:
+        for grupo_id, estudiantes in asignaciones.items():
+            if grupos.obtener_grupo(con, grupo_id).agrupacion_id != agrupacion_id:
+                raise ValueError("El grupo es de otra agrupación")
+            for e in estudiantes:
                 actual = grupos.grupo_de(con, agrupacion_id, e.id)
-                if actual is not None:
+                if actual is not None and actual.id != grupo_id:
                     _conservar_notas(con, actual.id, e.id)
-                grupos.asignar(con, g.id, e.id)
-            creados.append(g)
-        return creados
+                grupos.asignar(con, grupo_id, e.id)
+                total += 1
+    return total

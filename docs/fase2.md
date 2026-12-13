@@ -12,7 +12,7 @@ Motor de cálculo, grupos, ingreso de notas, pestaña Resumen (NP, eximición, n
 - **Recuperativa:** siempre reemplaza a la nota más baja del nodo, aunque sea todavía más baja (en Solemnes y en el Laboratorio de Química).
 - **Nota requerida en el examen:** la nota mínima, con 1 decimal, con la que la nota final redondeada llega a la nota de aprobación (4,0). Se calcula desde los pesos del árbol, no con una fórmula escrita para cada curso. Si supera 7,0 se muestra «Imposible»; si cualquier nota basta, se muestra 1,0. No se calcula a los eximidos. Corrige a la planilla, que muestra el valor exacto (3,71) aunque con 3,7 no se aprueba: hace falta 3,8.
 - **Respaldo:** cada vez que se pulsa Guardar, se copia `notas.db` con fecha y hora a una carpeta de respaldo elegida en la configuración de este equipo; se conservan las 30 copias más recientes.
-- **Sin cambios en la base:** las tablas de la versión 1 ya tienen grupos, notas individuales, notas de grupo y excepciones. No hay migración.
+- **Base, versión 2:** se agrega el cupo de cada grupo (`grupo.capacidad`). Es la primera migración: una `notas.db` de la versión 1 se actualiza sola al abrirla, en una sola transacción. Una versión anterior de la aplicación ya no puede abrirla (avisa que hay que actualizarla).
 
 ## Lo que hace la planilla actual
 
@@ -52,7 +52,8 @@ Python puro en `dominio/`, sin Qt ni SQLite.
 - Cada curso parte con la agrupación «Grupos», que usan todas sus evaluaciones grupales. Si el esquema usa otra agrupación, aparece un selector arriba de la pantalla.
 - A la izquierda, «Sin grupo»; a la derecha, un recuadro por grupo. Se arrastran estudiantes o se usa «Mover a grupo…» con varios seleccionados.
 - Crear, renombrar y eliminar grupos; al eliminar uno, sus integrantes vuelven a «Sin grupo».
-- «Armar al azar…» con un tamaño de grupo, solo con los estudiantes sin grupo; se revisa antes de confirmar.
+- **Estructura de una vez:** «Crear grupos…» recibe bloques como «5 grupos de 5 + 4 grupos de 4» y crea los 9 grupos, cada uno con su cupo. Se pueden agregar más bloques después; el cupo de un grupo se puede cambiar.
+- **Rellenar al azar:** los estudiantes arman sus grupos y se ponen a mano; luego «Rellenar al azar» reparte a los activos sin grupo en los cupos libres, siempre en el grupo con más cupos libres (empate al azar), para que queden parejos. Es una propuesta que se revisa antes de confirmar; si faltan cupos, dice cuántos quedaron fuera. Los retirados no ocupan cupo; los grupos sin cupo definido no se rellenan.
 - **Cambio de grupo con notas puestas:** antes de mover a un estudiante, sus notas grupales ya calificadas se copian como excepciones individuales (origen `excepcion_grupo`), para que el cambio no altere notas ya puestas. La aplicación avisa cuántas notas conserva.
 - Los retirados no aparecen para formar grupos, pero conservan el suyo.
 

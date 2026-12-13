@@ -58,7 +58,7 @@ Un solo archivo `notas.db` guarda todos los cursos, y cada curso es autónomo: t
 | `regla` | Reglas del curso fuera del árbol | id, curso\_id, evaluacion\_id, tipo (recuperativa / eximición / nota requerida), parámetros en JSON |
 | `plantilla` | Esquema reutilizable por asignatura | id, nombre (ej. Química), árbol y reglas en JSON |
 | `agrupacion` | Una forma de agrupar el curso | id, curso\_id, nombre (ej. Grupos de laboratorio, Grupos de proyecto) |
-| `grupo` | Grupo dentro de una agrupación | id, agrupacion\_id, número, nombre |
+| `grupo` | Grupo dentro de una agrupación | id, agrupacion\_id, número, nombre, cupo (capacidad) |
 | `grupo_miembro` | Quién está en qué grupo | grupo\_id, estudiante\_id (un estudiante, a lo más un grupo por agrupación) |
 | `nota_grupo` | Nota de una evaluación grupal | grupo\_id, evaluacion\_id, valor |
 | `nota` | Nota individual | estudiante\_id, evaluacion\_id, valor, origen (manual / excepción de grupo), fecha |
@@ -155,7 +155,7 @@ La ventana principal tiene una barra lateral con los cursos agrupados por semest
 - A la izquierda, la lista «Sin grupo»; a la derecha, un recuadro por grupo con sus integrantes.
 - Se arrastran estudiantes entre recuadros, o se seleccionan varios y se usa «Mover a grupo…».
 - Se crean, renombran y eliminan grupos; al eliminar uno, sus integrantes vuelven a «Sin grupo».
-- Opcionalmente, se arma una asignación al azar con un tamaño de grupo dado, que se puede corregir a mano antes de confirmar.
+- Los grupos se crean de una vez con su cupo (por ejemplo, 5 grupos de 5 y 4 grupos de 4). Los estudiantes arman sus grupos y, al final, «Rellenar al azar» completa los cupos libres con los que quedaron sin grupo, dejando los grupos parejos; la propuesta se revisa antes de confirmar.
 - Un estudiante que se cambia de grupo después de calificada una entrega conserva su nota de esa entrega como excepción individual, para que el cambio no altere notas ya puestas.
 
 **Pantalla de notas.** Cada evaluación grupal se califica en una tabla de grupos, y la nota se muestra en la fila de cada integrante. Una nota escrita directamente en la fila de un estudiante queda como excepción, con otro color y un ícono, y se puede devolver a la nota del grupo con un clic.

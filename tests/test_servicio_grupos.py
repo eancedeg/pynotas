@@ -133,26 +133,105 @@ def test_retirados_conservan_su_grupo_pero_no_aparecen_sin_grupo(con, curso):
     assert b not in [e.id for e in sg.sin_grupo(con, curso_id, agr)]
 
 
-class TestAlAzar:
-    @pytest.mark.parametrize(
-        ("n", "tamano", "tamanos"),
-        [(10, 3, [3, 3, 2, 2]), (9, 3, [3, 3, 3]), (4, 5, [4]), (7, 2, [2, 2, 2, 1])],
-    )
-    def test_reparto_parejo(self, n, tamano, tamanos):
-        propuesta = sg.proponer_al_azar(list(range(n)), tamano, random.Random(1))
-        assert sorted((len(g) for g in propuesta), reverse=True) == tamanos
-        assert sorted(x for g in propuesta for x in g) == list(range(n))
+def curso_grande(con, n):
+    from pynotas.dominio.rut import digito_verificador
 
-    def test_tamano_invalido(self):
+    ruts = [f"{10_000_000 + i}{digito_verificador(str(10_000_000 + i))}" for i in range(n)]
+    filas = [FilaListado(i + 2, r, f"Apellido {i:02d}", "N") for i, r in enumerate(ruts)]
+    curso_id = servicio.crear_curso_con_listado(
+        con, asignatura="Electricidad", nrc="5005", semestre="2026-2",
+        listado=Listado("l.xlsx", "W", filas, []),
+    )  # fmt: skip
+    servicio.aplicar_esquema(con, curso_id, *PLANTILLAS_INCLUIDAS[0].crear())
+    agr = grupos.agrupacion_por_nombre(con, curso_id, "Grupos").id
+    return curso_id, [e.id for e in estudiantes_activos(con, curso_id)], agr
+
+
+class TestEstructura:
+    def test_cinco_de_cinco_y_cuatro_de_cuatro(self, con):
+        curso_id, _, agr = curso_grande(con, 1)
+        creados = sg.crear_estructura(con, agr, [(5, 5), (4, 4)])
+        assert [g.numero for g in creados] == list(range(1, 10))
+        assert [g.capacidad for g in creados] == [5] * 5 + [4] * 4
+        assert [g.grupo.capacidad for g in sg.grupos_de(con, curso_id, agr)] == [5] * 5 + [4] * 4
+
+    def test_se_agrega_despues_de_los_existentes(self, con):
+        _, _, agr = curso_grande(con, 1)
+        sg.crear_estructura(con, agr, [(2, 5)])
+        assert [g.numero for g in sg.crear_estructura(con, agr, [(1, 3)])] == [3]
+
+    @pytest.mark.parametrize("bloques", [[], [(0, 5)], [(2, 0)]])
+    def test_datos_invalidos(self, con, bloques):
+        _, _, agr = curso_grande(con, 1)
         with pytest.raises(ValueError):
-            sg.proponer_al_azar([1], 0)
+            sg.crear_estructura(con, agr, bloques)
 
-    def test_crear_la_propuesta(self, con, curso):
-        curso_id, ests, agr, _, _ = curso
-        propuesta = sg.proponer_al_azar(sg.sin_grupo(con, curso_id, agr), 2)
-        creados = sg.crear_grupos_propuestos(con, agr, propuesta)
-        assert [g.numero for g in creados] == [1, 2]
+    def test_cambiar_cupo(self, con):
+        curso_id, _, agr = curso_grande(con, 1)
+        (g,) = sg.crear_estructura(con, agr, [(1, 5)])
+        sg.cambiar_capacidad(con, g.id, 6)
+        assert sg.grupos_de(con, curso_id, agr)[0].grupo.capacidad == 6
+        with pytest.raises(ValueError):
+            sg.cambiar_capacidad(con, g.id, 0)
+
+
+class TestRelleno:
+    def test_completa_los_grupos_armados_por_los_estudiantes(self, con):
+        curso_id, ests, agr = curso_grande(con, 13)
+        g1, g2, g3 = sg.crear_estructura(con, agr, [(2, 5), (1, 3)])
+        sg.mover(con, ests[:3], agr, g1.id)  # se armaron solos: 3 de 5
+        sg.mover(con, ests[3:4], agr, g2.id)  # 1 de 5
+        # g3 vacío: 0 de 3. Cupos libres: 2 + 4 + 3 = 9; quedan 9 sin grupo.
+        propuesta = sg.proponer_relleno(con, curso_id, agr, random.Random(7))
+        assert propuesta.total == 9 and propuesta.sin_cupo == []
+        assert {g: len(e) for g, e in propuesta.asignaciones.items()} == {
+            g1.id: 2,
+            g2.id: 4,
+            g3.id: 3,
+        }
+        # nada se guardó todavía
+        assert len(sg.sin_grupo(con, curso_id, agr)) == 9
+
+        assert sg.confirmar_relleno(con, agr, propuesta.asignaciones) == 9
         assert sg.sin_grupo(con, curso_id, agr) == []
-        assert sorted(
-            e.id for g in sg.grupos_de(con, curso_id, agr) for e in g.integrantes
-        ) == sorted(ests)
+        tamanos = [len(g.integrantes) for g in sg.grupos_de(con, curso_id, agr)]
+        assert tamanos == [5, 5, 3]
+
+    def test_si_sobran_cupos_quedan_parejos(self, con):
+        curso_id, _ests, agr = curso_grande(con, 9)
+        sg.crear_estructura(con, agr, [(3, 5)])  # 15 cupos para 9
+        propuesta = sg.proponer_relleno(con, curso_id, agr, random.Random(3))
+        assert sorted(len(e) for e in propuesta.asignaciones.values()) == [3, 3, 3]
+
+    def test_si_faltan_cupos_avisa(self, con):
+        curso_id, _, agr = curso_grande(con, 7)
+        sg.crear_estructura(con, agr, [(1, 5)])
+        propuesta = sg.proponer_relleno(con, curso_id, agr)
+        assert propuesta.total == 5
+        assert len(propuesta.sin_cupo) == 2
+
+    def test_grupos_sin_cupo_no_se_rellenan(self, con):
+        curso_id, _, agr = curso_grande(con, 3)
+        sg.crear_grupo(con, agr)  # creado a mano, sin cupo
+        propuesta = sg.proponer_relleno(con, curso_id, agr)
+        assert propuesta.total == 0
+        assert propuesta.grupos_sin_cupo_definido == 1
+        assert len(propuesta.sin_cupo) == 3
+
+    def test_los_retirados_no_ocupan_cupo(self, con):
+        curso_id, ests, agr = curso_grande(con, 4)
+        (g,) = sg.crear_estructura(con, agr, [(1, 3)])
+        sg.mover(con, ests[:2], agr, g.id)
+        servicio.retirar_estudiante(con, ests[0])  # queda 1 activo en el grupo
+        propuesta = sg.proponer_relleno(con, curso_id, agr)
+        assert propuesta.total == 2  # caben 2 de los 2 activos sin grupo
+
+    def test_al_azar_de_verdad(self, con):
+        curso_id, _, agr = curso_grande(con, 12)
+        sg.crear_estructura(con, agr, [(3, 4)])
+        repartos = {
+            tuple(sorted(tuple(sorted(e.id for e in v))
+                         for v in sg.proponer_relleno(con, curso_id, agr).asignaciones.values()))
+            for _ in range(5)
+        }  # fmt: skip
+        assert len(repartos) > 1

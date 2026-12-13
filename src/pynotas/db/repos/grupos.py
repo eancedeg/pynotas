@@ -36,6 +36,7 @@ class Grupo:
     agrupacion_id: int
     numero: int
     nombre: str | None
+    capacidad: int | None = None  # cupo; None → sin cupo definido
 
     @property
     def titulo(self) -> str:
@@ -83,10 +84,21 @@ def agrupacion_por_nombre(con: sqlite3.Connection, curso_id: int, nombre: str) -
 
 
 def _a_grupo(f: sqlite3.Row) -> Grupo:
-    return Grupo(f["id"], f["agrupacion_id"], f["numero"], f["nombre"])
+    return Grupo(f["id"], f["agrupacion_id"], f["numero"], f["nombre"], f["capacidad"])
 
 
-def crear_grupo(con: sqlite3.Connection, agrupacion_id: int, nombre: str | None = None) -> Grupo:
+def _validar_capacidad(capacidad: int | None) -> int | None:
+    if capacidad is not None and capacidad < 1:
+        raise ValueError("El cupo del grupo debe ser al menos 1")
+    return capacidad
+
+
+def crear_grupo(
+    con: sqlite3.Connection,
+    agrupacion_id: int,
+    nombre: str | None = None,
+    capacidad: int | None = None,
+) -> Grupo:
     """Crea el grupo con el número siguiente al mayor de la agrupación."""
     obtener_agrupacion(con, agrupacion_id)
     numero = con.execute(
@@ -94,11 +106,12 @@ def crear_grupo(con: sqlite3.Connection, agrupacion_id: int, nombre: str | None 
         (agrupacion_id,),
     ).fetchone()[0]
     nombre = _texto_opcional(nombre)
+    capacidad = _validar_capacidad(capacidad)
     cur = con.execute(
-        "INSERT INTO grupo (agrupacion_id, numero, nombre) VALUES (?, ?, ?)",
-        (agrupacion_id, numero, nombre),
+        "INSERT INTO grupo (agrupacion_id, numero, nombre, capacidad) VALUES (?, ?, ?, ?)",
+        (agrupacion_id, numero, nombre, capacidad),
     )
-    return Grupo(cur.lastrowid, agrupacion_id, numero, nombre)
+    return Grupo(cur.lastrowid, agrupacion_id, numero, nombre, capacidad)
 
 
 def obtener_grupo(con: sqlite3.Connection, grupo_id: int) -> Grupo:
@@ -118,6 +131,13 @@ def listar_grupos(con: sqlite3.Connection, agrupacion_id: int) -> list[Grupo]:
 def renombrar_grupo(con: sqlite3.Connection, grupo_id: int, nombre: str | None) -> None:
     obtener_grupo(con, grupo_id)
     con.execute("UPDATE grupo SET nombre = ? WHERE id = ?", (_texto_opcional(nombre), grupo_id))
+
+
+def cambiar_capacidad(con: sqlite3.Connection, grupo_id: int, capacidad: int | None) -> None:
+    obtener_grupo(con, grupo_id)
+    con.execute(
+        "UPDATE grupo SET capacidad = ? WHERE id = ?", (_validar_capacidad(capacidad), grupo_id)
+    )
 
 
 def eliminar_grupo(con: sqlite3.Connection, grupo_id: int) -> None:

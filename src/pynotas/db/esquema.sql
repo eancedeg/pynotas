@@ -1,7 +1,7 @@
 -- Esquema de la base de PyNotas. Debe coincidir con docs/fase1.md.
 -- Las notas, pesos y nota de aprobación se guardan como texto decimal con punto.
 
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE curso (
   id INTEGER PRIMARY KEY,
@@ -76,6 +76,7 @@ CREATE TABLE grupo (
   agrupacion_id INTEGER NOT NULL REFERENCES agrupacion(id) ON DELETE CASCADE,
   numero INTEGER NOT NULL,
   nombre TEXT,
+  capacidad INTEGER CHECK (capacidad IS NULL OR capacidad >= 1),  -- cupo, para rellenar al azar
   UNIQUE (agrupacion_id, numero),
   UNIQUE (id, agrupacion_id)
 ) STRICT;
