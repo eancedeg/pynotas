@@ -235,3 +235,12 @@ class TestRelleno:
             for _ in range(5)
         }  # fmt: skip
         assert len(repartos) > 1
+
+
+def test_sugerir_estructura_para_el_curso(con):
+    curso_id, ests, agr = curso_grande(con, 37)
+    servicio.retirar_estudiante(con, ests[0])  # quedan 36 activos
+    n, bloques = sg.sugerir_estructura(con, curso_id, 4, 5)
+    assert (n, bloques) == (36, [(4, 5), (4, 4)])
+    creados = sg.crear_estructura(con, agr, bloques)
+    assert sum(g.capacidad for g in creados) == 36

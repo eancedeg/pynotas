@@ -256,3 +256,17 @@ def listado_para_publicar(con: sqlite3.Connection, curso_id: int, agrupacion_id:
     ]
     subtitulo = f"Semestre {curso.semestre} · {agrupacion.nombre}"
     return ListadoGrupos(curso.titulo, subtitulo, lista, sin_grupo(con, curso_id, agrupacion_id))
+
+
+def sugerir_estructura(
+    con: sqlite3.Connection, curso_id: int, minimo: int, maximo: int
+) -> tuple[int, list[tuple[int, int]] | None]:
+    """Cuántos grupos de cada tamaño para los estudiantes activos del curso.
+
+    Devuelve (estudiantes activos, bloques); bloques es ``None`` si no hay forma
+    de que todos los grupos queden llenos con esos tamaños.
+    """
+    from pynotas.dominio.reparto import sugerir_grupos
+
+    n = len(estudiantes_activos(con, curso_id))
+    return n, sugerir_grupos(n, minimo, maximo)
