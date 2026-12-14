@@ -141,7 +141,7 @@ class TestArmar:
         p = pub.armar_publicacion(con, curso_id, [clave(esquema, "Solemnes")])
         sin_s2 = por_rut(p)[rut(ests[2])][0]
         assert sin_s2.texto == "" and sin_s2.provisorio and sin_s2.omitido
-        assert por_rut(p)[rut(ests[3])][0].texto == "5,00"  # 4,3 y 5,6 dan 5,0
+        assert por_rut(p)[rut(ests[3])][0].texto == "5,0"  # 4,3 y 5,6 dan 5,0
         assert p.provisorios() == {"Solemnes": 1}
 
     def test_provisorios_si_se_piden(self, con, curso):
@@ -150,7 +150,7 @@ class TestArmar:
             con, curso_id, [clave(esquema, "Solemnes")], incluir_provisorios=True
         )
         valor = por_rut(p)[rut(ests[2])][0]
-        assert valor.texto == "3,30" and valor.provisorio and not valor.omitido  # (5,6+1)/2
+        assert valor.texto == "3,3" and valor.provisorio and not valor.omitido  # (5,6+1)/2
 
     def test_np_eximido_requerida_y_final(self, con, curso):
         curso_id, _, ests = curso
@@ -161,6 +161,17 @@ class TestArmar:
         assert imposible[1:3] == ["No", "Imposible"]
         # sin examen, la nota final de quien debe rendirlo es provisoria: vacía
         assert v[rut(ests[3])][3] == ""
+
+    def test_examen_con_un_decimal(self, con, curso):
+        curso_id, esquema, ests = curso
+        examen = id_de_clave(clave(esquema, "Examen final"))
+        sn.ingresar_nota(con, ests[3].id, examen, "4,98")
+        p = pub.armar_publicacion(
+            con, curso_id, [clave(esquema, "Examen final"), pub.NP, pub.REQUERIDA, pub.FINAL]
+        )
+        examen_txt, np_txt, requerida, final = (v.texto for v in por_rut(p)[rut(ests[3])])
+        assert examen_txt == "5,0"
+        assert all(len(x.split(",")[1]) == 1 for x in (np_txt, requerida, final))
 
     def test_examen_de_un_eximido_no_se_publica(self, con, curso):
         curso_id, esquema, ests = curso

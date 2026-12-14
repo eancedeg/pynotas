@@ -8,7 +8,11 @@ Publicar notas a los estudiantes y guardar el Excel completo de un curso. Comple
 - **Se publica lo que se elija, columna por columna.** En el árbol del esquema se marcan las columnas: cualquier nota (Solemne 1), cualquier resultado (Solemnes, Proyecto) y, fuera del árbol, NP, Eximido, Nota requerida y Nota final. Ejemplos: solo la Solemne 1; la Solemne 2 con el resultado de Solemnes; la NP con la nota requerida.
 - **Anónimo y desordenado:** RUT completo (12.345.678-5) y las columnas elegidas, sin nombres ni correos, en un orden al azar con `random.SystemRandom`, distinto en cada publicación. Solo estudiantes activos.
 - **Valores:**
-  - **Dos decimales**, con coma, por indicación de la universidad: las notas tal como se ingresaron (5,56 → «5,56»; 6 → «6,00») y los resultados también (Solemnes «5,00», Entregas «5,99», NP, requerida y nota final). El cálculo no cambia: sigue usando cada nota a 1 decimal.
+  - Por indicación de la universidad, con coma:
+    - **Notas ingresadas con dos decimales**, tal como se ingresaron (5,56 → «5,56»; 6 → «6,00»).
+    - **Promedios con un decimal:** Solemnes, Laboratorio, Proyecto, NP, nota final y nota requerida. También el **examen** (entra al cálculo con un decimal: 4,98 → «5,0»).
+    - Un resultado que el esquema no redondea (Entregas 5,99) va con sus dos decimales, para no publicar un valor distinto del real.
+    - El cálculo no cambia: sigue usando cada nota a 1 decimal.
   - Nota vacía: celda vacía.
   - Resultado calculado con notas faltantes (cuentan como 1,0): por defecto, celda vacía, para no publicar un valor provisorio; una casilla permite publicarlo igual. La vista previa marca esas celdas.
   - Requerida: la nota, «Imposible» o, para los eximidos, «Eximido».

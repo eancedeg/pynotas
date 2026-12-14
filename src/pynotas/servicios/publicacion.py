@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 
 from pynotas.db.repos import cursos
-from pynotas.dominio.decimales import formatear
+from pynotas.dominio.decimales import formatear, redondear
 from pynotas.dominio.esquema import Esquema, Nodo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
 from pynotas.dominio.rut import formatear as formatear_rut
@@ -132,17 +132,22 @@ class Publicacion:
         return [[f.rut, *(v.texto for v in f.valores)] for f in self.filas]
 
 
-DECIMALES_PUBLICADOS = 2  # la universidad pide entregar las notas con dos decimales
-
-
 def texto_nota(valor: Decimal) -> str:
-    """Con dos decimales y coma, tal como se ingresó: 5,56 → «5,56»; 6 → «6,00»."""
-    return formatear(valor, DECIMALES_PUBLICADOS)
+    """Nota ingresada: dos decimales, tal como se ingresó (5,56 → «5,56»; 6 → «6,00»)."""
+    return formatear(valor, 2)
+
+
+def texto_examen(valor: Decimal) -> str:
+    """El examen, con un decimal: así entra a la nota final (4,98 → «5,0»)."""
+    return formatear(valor, 1)
 
 
 def texto_resultado(valor: Decimal) -> str:
-    """Resultados también con dos decimales: Solemnes 5,0 → «5,00»; Entregas «5,99»."""
-    return formatear(valor, DECIMALES_PUBLICADOS)
+    """Promedios con un decimal (Solemnes «5,0», NP, nota final); uno que no se
+    redondea (Entregas 5,99) va con dos, para no mostrar un valor distinto."""
+    if redondear(valor, 1) == valor:
+        return formatear(valor, 1)
+    return formatear(valor, 2)
 
 
 def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:
@@ -159,6 +164,8 @@ def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> 
             ignorado = r.eximido and col.clave == examen
             if celda.valor is None or celda.fuente is Fuente.SIN_GRUPO or ignorado:
                 return Valor("")
+            if col.clave == examen:
+                return Valor(texto_examen(celda.valor))
             return Valor(texto_nota(celda.valor))
         res = r.calculo[col.clave]
         return calculado(texto_resultado(res.valor), res.faltantes)
