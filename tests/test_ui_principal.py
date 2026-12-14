@@ -427,3 +427,40 @@ def test_pestana_resumen_en_la_ventana(abrir_ventana):
     assert ventana.pestanas.tabText(4) == "Resumen"
     ventana.pestanas.setCurrentWidget(ventana.pestana_resumen)
     assert "no tiene evaluaciones" in ventana.pestana_resumen.aviso.text()
+
+
+class TestRespaldo:
+    def test_sin_carpeta_no_respalda_y_el_menu_lo_dice(self, abrir_ventana, entorno):
+        ventana = abrir_ventana()
+        assert "sin elegir" in ventana.accion_respaldo.text()
+        crear_curso(ventana.con, "1001")
+        assert ventana.guardar()
+        assert "Sin respaldo" in ventana.statusBar().currentMessage()
+
+    def test_elegir_carpeta_y_respaldar_al_guardar(self, abrir_ventana, entorno, tmp_path):
+        from pynotas.respaldo import respaldos
+
+        config, _, _ = entorno
+        carpeta = tmp_path / "Respaldos"
+        carpeta.mkdir()
+        ventana = abrir_ventana(DialogosFalsos(elegir_carpeta=carpeta))
+        ventana.accion_respaldo.trigger()
+        assert config.carpeta_respaldo == carpeta
+        assert "sin elegir" not in ventana.accion_respaldo.text()
+        crear_curso(ventana.con, "1001")
+        ventana.accion_guardar.trigger()
+        (copia,) = respaldos(carpeta)
+        assert nrcs_en(copia) == ["1001"]  # la copia es la base recién guardada
+        assert copia.name in ventana.statusBar().currentMessage()
+
+    def test_si_falla_el_respaldo_igual_queda_guardado(self, abrir_ventana, entorno, tmp_path):
+        config, _, _ = entorno
+        config.carpeta_respaldo = tmp_path / "desconectado"  # p. ej. un disco que no está
+        dialogos = DialogosFalsos()
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        assert ventana.guardar()
+        assert nrcs_en(config.ruta_base) == ["1001"]
+        assert not ventana.isWindowModified()
+        assert "aviso" in dialogos.llamadas
+        assert "no se hizo el respaldo" in dialogos.ultimo_texto

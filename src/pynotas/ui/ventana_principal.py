@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from pynotas.config import Configuracion, ErrorAlMover, YaExisteBase
 from pynotas.db.repos import cursos
+from pynotas.respaldo import CONSERVAR, RespaldoFallido, respaldar
 from pynotas.servicios import cursos as servicio
 from pynotas.sesion import BloqueoPerdido, CambiadaExternamente, Sesion, leer_bloqueo
 from pynotas.ui import arranque
@@ -124,11 +125,15 @@ class VentanaPrincipal(QMainWindow):
         self.accion_guardar_como.triggered.connect(self.guardar_como)
         self.accion_carpeta = QAction("Cambiar &carpeta de datos…", self)
         self.accion_carpeta.triggered.connect(self.cambiar_carpeta)
+        self.accion_respaldo = QAction(self)
+        self.accion_respaldo.triggered.connect(self.elegir_carpeta_respaldo)
+        self._texto_respaldo()
         accion_salir = QAction("&Salir", self)
         accion_salir.setShortcut(QKeySequence.StandardKey.Quit)
         accion_salir.triggered.connect(self.close)
         for accion in (self.accion_nuevo, None, self.accion_guardar, self.accion_guardar_como,
-                       None, self.accion_carpeta, None, accion_salir):  # fmt: skip
+                       None, self.accion_carpeta, self.accion_respaldo, None,
+                       accion_salir):  # fmt: skip
             archivo.addSeparator() if accion is None else archivo.addAction(accion)
 
         menu_curso = self.menuBar().addMenu("&Curso")
@@ -241,7 +246,53 @@ class VentanaPrincipal(QMainWindow):
             return False
         finally:
             self.actualizar_estado()
+        self._respaldar()
         return True
+
+    # --- respaldo ---
+
+    def _texto_respaldo(self) -> None:
+        carpeta = self.config.carpeta_respaldo
+        if carpeta is None:
+            self.accion_respaldo.setText("Carpeta de &respaldo… (sin elegir: no se respalda)")
+        else:
+            self.accion_respaldo.setText("Carpeta de &respaldo…")
+        self.accion_respaldo.setToolTip(
+            f"Al Guardar se copia notas.db aquí y se conservan las últimas {CONSERVAR}"
+            + (f": {carpeta}" if carpeta else "")
+        )
+
+    def elegir_carpeta_respaldo(self) -> None:
+        actual = self.config.carpeta_respaldo or Path.home()
+        nueva = self.dialogos.elegir_carpeta("Carpeta de respaldo", actual)
+        if nueva is None:
+            return
+        self.config.carpeta_respaldo = Path(nueva)
+        self._texto_respaldo()
+        self.statusBar().showMessage(
+            f"Respaldo en {nueva}: se hará cada vez que guardes (últimas {CONSERVAR} copias).",
+            10000,
+        )
+
+    def _respaldar(self) -> None:
+        """Después de un Guardar exitoso. Si falla, el Guardar igual cuenta: solo se avisa."""
+        carpeta = self.config.carpeta_respaldo
+        if carpeta is None:
+            self.statusBar().showMessage(
+                "Guardado. Sin respaldo: elige una carpeta en Archivo → Carpeta de respaldo…",
+                10000,
+            )
+            return
+        try:
+            copia = respaldar(self.sesion.ruta_base, carpeta)
+        except RespaldoFallido as error:
+            self.dialogos.aviso(
+                "Guardado, pero sin respaldo",
+                f"Los cambios quedaron guardados en notas.db, pero no se hizo el respaldo.\n\n"
+                f"{error}\n\nRevisa la carpeta en Archivo → Carpeta de respaldo…",
+            )
+            return
+        self.statusBar().showMessage(f"Guardado · respaldo {copia.name}", 10000)
 
     def guardar_como(self) -> None:
         inicial = Path.home() / "notas-copia.db"

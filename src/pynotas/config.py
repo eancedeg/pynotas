@@ -29,6 +29,7 @@ NOMBRE_BASE = "notas.db"
 _CLAVE_CARPETA = "datos/carpeta"
 _CLAVE_ULTIMO_CURSO = "ventana/ultimo_curso"
 _CLAVE_GEOMETRIA = "ventana/geometria"
+_CLAVE_RESPALDO = "respaldo/carpeta"
 
 
 class EstadoCarpeta(Enum):
@@ -189,6 +190,20 @@ class Configuracion:
             self._settings.remove(_CLAVE_ULTIMO_CURSO)
         else:
             self._settings.setValue(_CLAVE_ULTIMO_CURSO, int(curso_id))
+        self._settings.sync()
+
+    @property
+    def carpeta_respaldo(self) -> Path | None:
+        """Carpeta de respaldo de este equipo; None si todavía no se eligió."""
+        valor = self._settings.value(_CLAVE_RESPALDO)
+        return Path(valor) if valor else None
+
+    @carpeta_respaldo.setter
+    def carpeta_respaldo(self, carpeta: Path | None) -> None:
+        if carpeta is None:
+            self._settings.remove(_CLAVE_RESPALDO)
+        else:
+            self._settings.setValue(_CLAVE_RESPALDO, str(carpeta))
         self._settings.sync()
 
     @property
