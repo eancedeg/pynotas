@@ -29,6 +29,8 @@ uv run ruff format .             # formato
 
 Los releases se generan con PyInstaller (dependencia de desarrollo): binario para Linux e instalador para Windows.
 
+**Instalador de Windows:** `.github/workflows/instalador-windows.yml` corre las pruebas en Windows, arma el ejecutable con PyInstaller (`packaging/entrada.py`, `--collect-data pynotas` para incluir `esquema.sql`) y el instalador con Inno Setup (`packaging/pynotas.iss`; su `AppId` no debe cambiar nunca). Para publicar una versión: subir `version` en `pyproject.toml`, commit, y luego `git tag vX.Y.Z && git push origin vX.Y.Z`; el tag debe coincidir con `pyproject.toml` o el flujo falla. El instalador queda en el release de GitHub.
+
 ## Arquitectura (planificada, según docs/design.md)
 
 Las capas solo llaman hacia abajo: **interfaz (PyQt6) → servicios → motor de cálculo + repositorios SQLite**. `config.py` (carpeta de datos, `QSettings`) y `sesion.py` (copia de trabajo, Guardar, bloqueo) quedan fuera de las capas, en el arranque.

@@ -1,0 +1,77 @@
+# Crea el instalador de Windows (PyInstaller + Inno Setup) y lo publica como release.
+# Se activa al subir un tag que empiece con «v» (por ejemplo v0.1.0); la versión del
+# tag debe coincidir con la de pyproject.toml. También se puede lanzar a mano desde
+# la pestaña Actions: en ese caso deja el instalador como artefacto, sin release.
+name: Instalador de Windows
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv y Python
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: uv sync --locked
+
+      - name: Versión
+        id: version
+        shell: bash
+        run: |
+          version=$(uv run python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::El tag $GITHUB_REF_NAME no coincide con la versión de pyproject.toml ($version)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Pruebas
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run pytest -q
+
+      - name: Ejecutable (PyInstaller)
+        run: >
+          uv run pyinstaller --noconfirm --clean --windowed
+          --name PyNotas
+          --collect-data pynotas
+          packaging/entrada.py
+
+      - name: Comprobar el ejecutable y el esquema de la base
+        shell: bash
+        run: test -f dist/PyNotas/PyNotas.exe && find dist/PyNotas -name "esquema.sql" | grep -q .
+
+      - name: Instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=${{ steps.version.outputs.version }}" packaging\pynotas.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Guardar el instalador como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: PyNotas-${{ steps.version.outputs.version }}-instalador-windows
+          path: dist/instalador/*.exe
+
+      - name: Publicar el release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PyNotas ${{ steps.version.outputs.version }}
+          files: dist/instalador/*.exe
+          generate_release_notes: true
