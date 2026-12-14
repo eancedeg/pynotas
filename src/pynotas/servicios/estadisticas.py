@@ -117,7 +117,8 @@ def estadistica(
         sin_nota=v.sin_nota,
         incompletos=0 if incluir_incompletos else v.incompletos,
     )  # fmt: skip
-    return Estadistica(columna, v, aprobacion, est.indicadores(v.notas), est.distribucion(v.notas))
+    tramos = est.distribucion(v.notas, nota_aprobacion)
+    return Estadistica(columna, v, aprobacion, est.indicadores(v.notas), tramos)
 
 
 # --- examen ----------------------------------------------------------------------

@@ -1,0 +1,345 @@
+"""Pestaña Estadísticas: se elige una evaluación y se ven su aprobación, indicadores y tramos.
+
+Solo lectura. Los gráficos son de QtCharts y reciben cantidades enteras: las
+notas y sus promedios se calculan con Decimal en el servicio.
+"""
+
+from decimal import Decimal
+
+from PyQt6.QtCharts import (
+    QBarCategoryAxis,
+    QBarSet,
+    QChart,
+    QChartView,
+    QPieSeries,
+    QPieSlice,
+    QStackedBarSeries,
+    QValueAxis,
+)
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QFont, QPainter
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QGridLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QSplitter,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from pynotas.dominio.decimales import formatear
+from pynotas.servicios import estadisticas as se
+from pynotas.servicios import publicacion as pub
+
+_CLAVE = Qt.ItemDataRole.UserRole
+COLOR_APROBADO = "#a8dcb0"
+COLOR_REPROBADO = "#f4a6a6"
+INDICADORES = ("Notas", "Promedio", "Mediana", "Mínima", "Máxima", "Desviación")
+
+
+def texto(valor: Decimal | None, decimales: int | None = None) -> str:
+    return "—" if valor is None else formatear(valor, decimales)
+
+
+def texto_porcentaje(valor: Decimal | None) -> str:
+    return "—" if valor is None else f"{formatear(valor, 1)} %"
+
+
+class PestanaEstadisticas(QWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.con = None
+        self.curso_id: int | None = None
+        self.datos: se.EstadisticasCurso | None = None
+        self._elegida: dict[int, str] = {}  # por curso, la columna que se estaba mirando
+
+        self.arbol = QTreeWidget()
+        self.arbol.setHeaderHidden(True)
+        self.arbol.currentItemChanged.connect(lambda *_: self._mostrar())
+        izquierda = QWidget()
+        capa = QVBoxLayout(izquierda)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addWidget(QLabel("<b>¿Qué evaluación?</b>"))
+        capa.addWidget(self.arbol)
+
+        self.titulo = QLabel()
+        self.titulo.setWordWrap(True)
+        self.incluir = QCheckBox("Contar también los resultados con notas faltantes (1,0)")
+        self.incluir.setToolTip(
+            "Por defecto, un resultado calculado con notas que faltan no entra en las cifras"
+        )
+        self.incluir.toggled.connect(self.actualizar)
+        self.resumen = QLabel()
+        self.resumen.setWordWrap(True)
+        self.error = QLabel()
+        self.error.setStyleSheet("color: #b02a37;")
+        self.error.setWordWrap(True)
+        self.error.hide()
+
+        # Indicadores
+        self.cuadro_indicadores = QGroupBox("Indicadores")
+        rejilla = QGridLayout(self.cuadro_indicadores)
+        self.valores_indicadores: dict[str, QLabel] = {}
+        grande = QFont()
+        grande.setPointSizeF(grande.pointSizeF() * 1.4)
+        grande.setBold(True)
+        for i, nombre in enumerate(INDICADORES):
+            etiqueta = QLabel(nombre)
+            etiqueta.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            valor = QLabel("—")
+            valor.setFont(grande)
+            valor.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            rejilla.addWidget(valor, 0, i)
+            rejilla.addWidget(etiqueta, 1, i)
+            self.valores_indicadores[nombre] = valor
+
+        # Gráficos
+        self.torta = QChartView()
+        self.torta.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.torta.setMinimumSize(300, 260)
+        self.barras = QChartView()
+        self.barras.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.barras.setMinimumSize(380, 260)
+        graficos = QHBoxLayout()
+        graficos.addWidget(self.torta, 2)
+        graficos.addWidget(self.barras, 3)
+
+        derecha = QWidget()
+        capa = QVBoxLayout(derecha)
+        capa.setContentsMargins(0, 0, 0, 0)
+        capa.addWidget(self.titulo)
+        capa.addWidget(self.incluir)
+        capa.addWidget(self.error)
+        capa.addWidget(self.resumen)
+        capa.addWidget(self.cuadro_indicadores)
+        capa.addLayout(graficos, 1)
+
+        divisor = QSplitter()
+        divisor.addWidget(izquierda)
+        divisor.addWidget(derecha)
+        divisor.setStretchFactor(1, 3)
+        divisor.setSizes([260, 840])
+        capa = QVBoxLayout(self)
+        capa.addWidget(divisor)
+
+    # --- carga ---
+
+    def cargar(self, con, curso_id: int, solo_lectura: bool = False) -> None:
+        if curso_id != self.curso_id:
+            if self.curso_id is not None and (clave := self.clave_elegida()) is not None:
+                self._elegida[self.curso_id] = clave
+            self.arbol.clear()  # la columna elegida se recuerda por curso
+        self.con, self.curso_id = con, curso_id
+        self.actualizar()
+
+    def limpiar(self) -> None:
+        self.con = self.curso_id = self.datos = None
+        self.arbol.clear()
+
+    def actualizar(self) -> None:
+        """Recalcula las estadísticas del curso y vuelve a mostrar la columna elegida."""
+        if self.con is None:
+            return
+        elegida = self.clave_elegida() or self._elegida.get(self.curso_id) or pub.FINAL
+        try:
+            self.datos = se.del_curso(
+                self.con, self.curso_id, incluir_incompletos=self.incluir.isChecked()
+            )
+        except se.EsquemaSinCalcular as error:
+            self.datos = None
+            self.arbol.clear()
+            self.error.setText(f"No hay estadísticas: {error}")
+            self.error.show()
+            self._mostrar()
+            return
+        self.error.hide()
+        self._llenar_arbol(elegida)
+        self._mostrar()
+
+    def _llenar_arbol(self, elegida: str) -> None:
+        columnas = {c.clave: c for c in self.datos.columnas}
+        self.arbol.blockSignals(True)
+        self.arbol.clear()
+        seleccion = None
+
+        def item_de(titulo: str, clave: str | None) -> QTreeWidgetItem:
+            nonlocal seleccion
+            item = QTreeWidgetItem([titulo])
+            if clave is None:
+                item.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            else:
+                item.setData(0, _CLAVE, clave)
+                if clave == elegida:
+                    seleccion = item
+            return item
+
+        def agregar(nodo, padre_item) -> None:
+            for hijo in nodo.hijos:
+                if hijo.clave not in columnas:  # puntos extra
+                    continue
+                item = item_de(hijo.nombre, hijo.clave)
+                padre_item.addChild(item)
+                agregar(hijo, item)
+
+        raiz = item_de("Evaluaciones", None)
+        self.arbol.addTopLevelItem(raiz)
+        agregar(self.datos.calculo.esquema.raiz, raiz)
+        otras = item_de("Notas del curso", None)
+        self.arbol.addTopLevelItem(otras)
+        for clave in (pub.NP, pub.FINAL):
+            if clave in columnas:
+                otras.addChild(item_de(columnas[clave].titulo, clave))
+        self.arbol.expandAll()
+        self.arbol.setCurrentItem(seleccion or self.item_de(pub.FINAL))
+        self.arbol.blockSignals(False)
+
+    def _items(self) -> list[QTreeWidgetItem]:
+        pila = [self.arbol.topLevelItem(i) for i in range(self.arbol.topLevelItemCount())]
+        items = []
+        while pila:
+            item = pila.pop(0)
+            if item.data(0, _CLAVE):
+                items.append(item)
+            pila[0:0] = [item.child(i) for i in range(item.childCount())]
+        return items
+
+    def item_de(self, clave: str) -> QTreeWidgetItem | None:
+        return next((i for i in self._items() if i.data(0, _CLAVE) == clave), None)
+
+    def clave_elegida(self) -> str | None:
+        item = self.arbol.currentItem()
+        return None if item is None else item.data(0, _CLAVE)
+
+    def elegir(self, clave: str) -> None:
+        item = self.item_de(clave)
+        if item is not None:
+            self.arbol.setCurrentItem(item)
+
+    @property
+    def estadistica(self) -> se.Estadistica | None:
+        clave = self.clave_elegida()
+        if self.datos is None or clave is None:
+            return None
+        return self.datos.por_columna.get(clave)
+
+    # --- mostrar ---
+
+    def _mostrar(self) -> None:
+        e = self.estadistica
+        if e is None:
+            self.titulo.setText("Elige a la izquierda una evaluación.")
+            self.resumen.clear()
+            for etiqueta in self.valores_indicadores.values():
+                etiqueta.setText("—")
+            self.torta.setChart(QChart())
+            self.barras.setChart(QChart())
+            return
+        d = self.datos
+        self.titulo.setText(
+            f"<b>{d.titulo}</b> · {e.columna.titulo}<br>"
+            f"<span style='color:#555'>{d.activos} estudiantes activos · aprueba con "
+            f"{formatear(d.nota_aprobacion)}</span>"
+        )
+        self._mostrar_resumen(e)
+        i = e.indicadores
+        textos = {
+            "Notas": str(i.cantidad),
+            "Promedio": texto(i.promedio),
+            "Mediana": texto(i.mediana),
+            "Mínima": texto(i.minima, 1),
+            "Máxima": texto(i.maxima, 1),
+            "Desviación": texto(i.desviacion),
+        }
+        for nombre, valor in textos.items():
+            self.valores_indicadores[nombre].setText(valor)
+        self.torta.setChart(self._grafico_torta(e))
+        self.barras.setChart(self._grafico_barras(e))
+
+    def _mostrar_resumen(self, e: se.Estadistica) -> None:
+        a, v = e.aprobacion, e.valores
+        partes = [
+            f"<b>Aprobados:</b> {a.aprobados} ({texto_porcentaje(a.porcentaje_aprobados)})",
+            f"<b>Reprobados:</b> {a.reprobados} ({texto_porcentaje(a.porcentaje_reprobados)})",
+        ]
+        aparte = []
+        if v.sin_nota:
+            aparte.append(f"{v.sin_nota} sin nota")
+        if a.incompletos:
+            aparte.append(f"{a.incompletos} con notas faltantes")
+        if v.eximidos:
+            aparte.append(f"{v.eximidos} eximidos (no rinden)")
+        texto_resumen = " · ".join(partes)
+        if aparte:
+            texto_resumen += (
+                "<br><span style='color:#664d03'>No cuentan en los porcentajes: "
+                + ", ".join(aparte) + "</span>"
+            )  # fmt: skip
+        if self.incluir.isChecked() and v.incompletos:
+            texto_resumen += (
+                f"<br><span style='color:#664d03'>Incluye {v.incompletos} resultados "
+                "provisorios (notas faltantes como 1,0)</span>"
+            )
+        self.resumen.setText(texto_resumen)
+
+    def _grafico_torta(self, e: se.Estadistica) -> QChart:
+        grafico = QChart()
+        grafico.setTitle("Aprobación")
+        a = e.aprobacion
+        if a.con_nota == 0:
+            grafico.setTitle("Aprobación: todavía no hay notas")
+            return grafico
+        serie = QPieSeries()
+        nombres = []
+        for nombre, cantidad, porcentaje, color in (
+            ("Aprobados", a.aprobados, a.porcentaje_aprobados, COLOR_APROBADO),
+            ("Reprobados", a.reprobados, a.porcentaje_reprobados, COLOR_REPROBADO),
+        ):
+            if cantidad == 0:
+                continue
+            rebanada = serie.append(f"{cantidad} ({texto_porcentaje(porcentaje)})", cantidad)
+            rebanada.setColor(QColor(color))
+            rebanada.setBorderColor(QColor("white"))
+            rebanada.setLabelVisible(True)
+            rebanada.setLabelPosition(QPieSlice.LabelPosition.LabelInsideHorizontal)
+            fuente = rebanada.labelFont()
+            fuente.setBold(True)
+            rebanada.setLabelFont(fuente)
+            nombres.append(nombre)
+        grafico.addSeries(serie)
+        grafico.legend().setAlignment(Qt.AlignmentFlag.AlignBottom)
+        for marcador, nombre in zip(grafico.legend().markers(serie), nombres, strict=True):
+            marcador.setLabel(nombre)
+        return grafico
+
+    def _grafico_barras(self, e: se.Estadistica) -> QChart:
+        grafico = QChart()
+        grafico.setTitle("Distribución de las notas")
+        reprobados = QBarSet("Reprueban")
+        reprobados.setColor(QColor(COLOR_REPROBADO))
+        aprobados = QBarSet("Aprueban")
+        aprobados.setColor(QColor(COLOR_APROBADO))
+        for t in e.tramos:
+            reprobados.append(t.reprobados)
+            aprobados.append(t.aprobados)
+        serie = QStackedBarSeries()
+        serie.append(reprobados)
+        serie.append(aprobados)
+        grafico.addSeries(serie)
+        eje_x = QBarCategoryAxis()
+        eje_x.append([t.etiqueta for t in e.tramos])
+        grafico.addAxis(eje_x, Qt.AlignmentFlag.AlignBottom)
+        serie.attachAxis(eje_x)
+        maximo = max((t.cantidad for t in e.tramos), default=0)
+        eje_y = QValueAxis()
+        eje_y.setRange(0, max(1, maximo))
+        eje_y.setTickCount(min(max(1, maximo), 10) + 1 if maximo <= 10 else 6)
+        eje_y.setLabelFormat("%d")
+        eje_y.setTitleText("Estudiantes")
+        grafico.addAxis(eje_y, Qt.AlignmentFlag.AlignLeft)
+        serie.attachAxis(eje_y)
+        grafico.legend().setAlignment(Qt.AlignmentFlag.AlignBottom)
+        return grafico

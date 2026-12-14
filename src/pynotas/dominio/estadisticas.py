@@ -105,20 +105,28 @@ class Tramo:
     desde: Decimal
     hasta: Decimal
     cantidad: int
+    aprobados: int = 0  # de ``cantidad``, los que aprueban (para pintar la barra)
+
+    @property
+    def reprobados(self) -> int:
+        return self.cantidad - self.aprobados
 
     @property
     def etiqueta(self) -> str:
         return f"{self.desde}{RAYA}{self.hasta}".replace(".", ",")
 
 
-def distribucion(notas: list[Decimal]) -> list[Tramo]:
-    """Cantidad de notas en cada tramo de TRAMOS."""
+def distribucion(notas: list[Decimal], nota_aprobacion: Decimal | None = None) -> list[Tramo]:
+    """Cantidad de notas en cada tramo de TRAMOS (y cuántas aprueban, si se indica la nota)."""
     cuentas = [0] * len(TRAMOS)
+    aprobados = [0] * len(TRAMOS)
     for v in _a_un_decimal(notas):
         for i, (desde, hasta) in enumerate(TRAMOS):
             if desde <= v <= hasta:
                 cuentas[i] += 1
+                if nota_aprobacion is not None and v >= nota_aprobacion:
+                    aprobados[i] += 1
                 break
         else:
             raise ValueError(f"Nota fuera de rango: {v}")
-    return [Tramo(d, h, c) for (d, h), c in zip(TRAMOS, cuentas, strict=True)]
+    return [Tramo(d, h, c, a) for (d, h), c, a in zip(TRAMOS, cuentas, aprobados, strict=True)]

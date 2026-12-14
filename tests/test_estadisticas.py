@@ -87,3 +87,8 @@ class TestDistribucion:
     def test_fuera_de_rango(self):
         with pytest.raises(ValueError, match="fuera de rango"):
             est.distribucion(notas("0.5"))
+
+
+def test_tramos_con_aprobados():
+    tramos = est.distribucion(notas("4.0", "4.4", "4.6", "3.9"), Decimal("4.5"))
+    assert [(t.aprobados, t.reprobados) for t in tramos[2:4]] == [(0, 1), (1, 2)]
