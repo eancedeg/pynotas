@@ -216,3 +216,54 @@ class TestGuardar:
             TipoRegla.EXIMICION,
             TipoRegla.NOTA_REQUERIDA,
         ]
+
+
+class TestPuntosExtra:
+    def _esquema(self):
+        from ejemplos import buscar, electricidad
+
+        from pynotas.dominio.esquema import nota
+
+        e = electricidad()
+        puntos = nota("Puntos extra")
+        buscar(e, "Solemnes").hijos.append(puntos)
+        return e, buscar(e, "Solemnes"), puntos
+
+    def test_guardar_y_leer(self):
+        from decimal import Decimal
+
+        from pynotas.dominio.reglas import PuntosExtra, a_guardada, desde_guardada
+
+        r = PuntosExtra("n1", "n2", Decimal("0.5"))
+        g = a_guardada(r)
+        assert g.tipo == "puntos_extra" and g.parametros == {"puntos": "n2", "maximo": "0.5"}
+        assert desde_guardada(g) == r
+
+    def test_valida(self):
+        from pynotas.dominio.reglas import PuntosExtra, validar_reglas
+
+        e, solemnes, puntos = self._esquema()
+        assert validar_reglas(e, [PuntosExtra(solemnes.clave, puntos.clave)]) == []
+
+    def test_solo_en_un_promedio(self):
+        from ejemplos import buscar
+
+        from pynotas.dominio.reglas import PuntosExtra, validar_reglas
+
+        e, _, puntos = self._esquema()
+        proyecto = buscar(e, "Proyecto")
+        problemas = validar_reglas(e, [PuntosExtra(proyecto.clave, puntos.clave)])
+        textos = " ".join(p.mensaje for p in problemas)
+        assert "promedio simple" in textos and "debe estar dentro" in textos
+
+    def test_no_puede_ser_tambien_recuperativa(self):
+        from ejemplos import buscar
+
+        from pynotas.dominio.reglas import PuntosExtra, Recuperativa, validar_reglas
+
+        e, solemnes, _ = self._esquema()
+        rec = buscar(e, "Recuperativa").clave
+        problemas = validar_reglas(
+            e, [Recuperativa(solemnes.clave, rec), PuntosExtra(solemnes.clave, rec)]
+        )
+        assert any("recuperativa y puntos extra" in p.mensaje for p in problemas)

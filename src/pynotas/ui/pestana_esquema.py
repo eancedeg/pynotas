@@ -25,7 +25,11 @@ from PyQt6.QtWidgets import (
 from pynotas.db.repos.plantillas import PlantillaExistente
 from pynotas.dominio.decimales import ValorDecimalInvalido, formatear, leer_decimal
 from pynotas.dominio.esquema import EsquemaInvalido, Gravedad, Modo, Redondeo, TipoNodo
-from pynotas.dominio.reglas import MINIMO_COMPONENTES_POR_DEFECTO, NP_MINIMA_POR_DEFECTO
+from pynotas.dominio.reglas import (
+    MINIMO_COMPONENTES_POR_DEFECTO,
+    NP_MINIMA_POR_DEFECTO,
+    PUNTOS_MAXIMO_POR_DEFECTO,
+)
 from pynotas.ui.dialogos import Dialogos
 from pynotas.ui.editor_esquema import EditorEsquema
 
@@ -150,6 +154,23 @@ class PestanaEsquema(QWidget):
         self.decimales.editingFinished.connect(self._al_cambiar_redondeo)
         self.recuperativa = QCheckBox("Es recuperativa: reemplaza a la nota más baja")
         self.recuperativa.clicked.connect(self._al_marcar_recuperativa)
+        self.puntos_extra = QCheckBox("Son puntos extra: se suman al promedio (tope 7,0)")
+        self.puntos_extra.setToolTip(
+            "Décimas por participación: no se promedian, se suman al resultado antes de "
+            "redondearlo. Vacíos valen 0."
+        )
+        self.puntos_extra.clicked.connect(self._al_marcar_puntos_extra)
+        self.maximo_puntos = QLineEdit()
+        self.maximo_puntos.setMaximumWidth(60)
+        self.maximo_puntos.setToolTip("Máximo de puntos extra que se pueden anotar")
+        self.maximo_puntos.editingFinished.connect(self._al_marcar_puntos_extra)
+        self.fila_puntos = QWidget()
+        capa_puntos = QHBoxLayout(self.fila_puntos)
+        capa_puntos.setContentsMargins(0, 0, 0, 0)
+        capa_puntos.addWidget(self.puntos_extra)
+        capa_puntos.addWidget(QLabel("máximo:"))
+        capa_puntos.addWidget(self.maximo_puntos)
+        capa_puntos.addStretch()
         self.error = QLabel()
         self.error.setStyleSheet("color: #b02a37;")
         self.error.setWordWrap(True)
@@ -168,6 +189,7 @@ class PestanaEsquema(QWidget):
         form.addRow("Redondeo:", self.redondeo)
         form.addRow("Decimales:", self.decimales)
         form.addRow(self.recuperativa)
+        form.addRow(self.fila_puntos)
 
         # Examen y reglas
         self.examen = QComboBox()
@@ -273,6 +295,8 @@ class PestanaEsquema(QWidget):
         tipo = TIPOS[nodo.tipo]
         if self.editor.es_recuperativa(nodo.clave):
             tipo += " · recuperativa"
+        if self.editor.es_puntos_extra(nodo.clave):
+            tipo += " · puntos extra"
         if nodo.clave == self.editor.examen:
             tipo += " · examen"
         modo = "Grupal" if nodo.modo is Modo.GRUPAL else "Individual"
@@ -349,6 +373,13 @@ class PestanaEsquema(QWidget):
             self.recuperativa.setText(
                 f"Es recuperativa: reemplaza a la nota más baja de «{padre.nombre}»"
             )
+            self.puntos_extra.setText(f"Son puntos extra: se suman a «{padre.nombre}» (tope 7,0)")
+        self.fila_puntos.setVisible(puede)
+        regla = self.editor.puntos_extra(clave)
+        self.puntos_extra.setChecked(regla is not None)
+        self.maximo_puntos.setText(formatear(regla.maximo if regla else PUNTOS_MAXIMO_POR_DEFECTO))
+        self.maximo_puntos.setEnabled(regla is not None and not self.solo_lectura)
+        self.puntos_extra.setEnabled(not self.solo_lectura)
 
     def _grupal_por(self, clave: str):
         """El antepasado grupal más alto que obliga a esta evaluación a ser grupal, si hay."""
@@ -461,6 +492,21 @@ class PestanaEsquema(QWidget):
         clave = self._clave()
         if clave:
             self._operar(self.editor.marcar_recuperativa, clave, self.recuperativa.isChecked())
+
+    def _al_marcar_puntos_extra(self) -> None:
+        clave = self._clave()
+        if not clave or self._cargando or self.editor is None:
+            return
+        activa = self.puntos_extra.isChecked()
+        try:
+            maximo = leer_decimal(self.maximo_puntos.text())
+        except ValueError:
+            self._mostrar_error("El máximo de puntos extra debe ser un número, como 0,8")
+            return
+        regla = self.editor.puntos_extra(clave)
+        if regla is not None and activa and regla.maximo == maximo:
+            return  # nada cambió
+        self._operar(self.editor.marcar_puntos_extra, clave, activa, maximo)
 
     def _al_configurar_examen(self) -> None:
         if self.editor is None or self._cargando:

@@ -12,6 +12,9 @@ Este módulo define y valida sus parámetros; el cálculo es de la fase 2.
   ponderación de los componentes de la nota final distintos del examen.
 - **Nota requerida:** la nota que necesita cada estudiante en el examen para
   llegar a la nota de aprobación del curso.
+- **Puntos extra:** una nota hija de un promedio (Solemnes, Laboratorio) que no
+  se promedia: se suma al resultado antes de redondearlo, con tope 7,0. Va de
+  0,0 a ``maximo`` (0,8 por defecto); vacía cuenta como 0 y no es faltante.
 
 Las reglas referencian evaluaciones por su ``clave`` en el esquema.
 """
@@ -32,6 +35,7 @@ from pynotas.dominio.decimales import (
 from pynotas.dominio.esquema import Esquema, Gravedad, Modo, Nodo, Problema, TipoNodo
 
 NP_MINIMA_POR_DEFECTO = Decimal("5.0")
+PUNTOS_MAXIMO_POR_DEFECTO = Decimal("0.8")
 MINIMO_COMPONENTES_POR_DEFECTO = Decimal("4.0")
 
 
@@ -39,6 +43,7 @@ class TipoRegla(Enum):
     RECUPERATIVA = "recuperativa"
     EXIMICION = "eximicion"
     NOTA_REQUERIDA = "nota_requerida"
+    PUNTOS_EXTRA = "puntos_extra"
 
 
 class ReglaInvalida(ValueError):
@@ -115,7 +120,29 @@ class NotaRequerida:
         return replace(self, examen=f(self.examen))
 
 
-Regla = Recuperativa | Eximicion | NotaRequerida
+@dataclass(frozen=True)
+class PuntosExtra:
+    nodo: str  # promedio al que se suman (Solemnes, Laboratorio)
+    puntos: str  # nota hija donde se anotan los puntos
+    maximo: Decimal = PUNTOS_MAXIMO_POR_DEFECTO
+    activa: bool = True
+    tipo = TipoRegla.PUNTOS_EXTRA
+
+    @property
+    def nodo_principal(self) -> str:
+        return self.nodo
+
+    def parametros(self) -> dict:
+        return {"puntos": self.puntos, "maximo": a_texto_db(self.maximo)}
+
+    def claves(self) -> list[str]:
+        return [self.nodo, self.puntos]
+
+    def remapear(self, f: Callable[[str], str]) -> "PuntosExtra":
+        return replace(self, nodo=f(self.nodo), puntos=f(self.puntos))
+
+
+Regla = Recuperativa | Eximicion | NotaRequerida | PuntosExtra
 
 
 # --- valores por defecto -------------------------------------------------------
@@ -170,6 +197,16 @@ def desde_guardada(guardada: ReglaGuardada) -> Regla:
             raise ReglaInvalida(f"Reemplazo no soportado: {p.get('reemplaza')}")
         return Recuperativa(guardada.nodo, p["recuperativa"], guardada.activa)
 
+    if tipo is TipoRegla.PUNTOS_EXTRA:
+        if not isinstance(p.get("puntos"), str):
+            raise ReglaInvalida("Los puntos extra no indican cuál es su nota")
+        return PuntosExtra(
+            guardada.nodo,
+            p["puntos"],
+            _decimal(p, "maximo", PUNTOS_MAXIMO_POR_DEFECTO),
+            guardada.activa,
+        )
+
     if tipo is TipoRegla.EXIMICION:
         componentes = p.get("componentes")
         if not isinstance(componentes, list) or not all(isinstance(c, str) for c in componentes):
@@ -209,6 +246,7 @@ def validar_reglas(esquema: Esquema, reglas: list[Regla]) -> list[Problema]:
             error("", f"Hay más de una regla de {tipo.value.replace('_', ' ')} activa")
 
     recuperativas_por_nodo: dict[str, int] = {}
+    puntos_por_nodo: dict[str, int] = {}
     for regla in activas:
         faltantes = [c for c in regla.claves() if c not in nodos]
         if faltantes:
@@ -222,6 +260,9 @@ def validar_reglas(esquema: Esquema, reglas: list[Regla]) -> list[Problema]:
         if isinstance(regla, Recuperativa):
             recuperativas_por_nodo[regla.nodo] = recuperativas_por_nodo.get(regla.nodo, 0) + 1
             _validar_recuperativa(regla, nodos, error, nombre)
+        elif isinstance(regla, PuntosExtra):
+            puntos_por_nodo[regla.nodo] = puntos_por_nodo.get(regla.nodo, 0) + 1
+            _validar_puntos_extra(esquema, regla, nodos, error, nombre)
         else:
             _validar_examen(esquema, regla.examen, nodos, error, nombre)
             if isinstance(regla, Eximicion):
@@ -231,7 +272,15 @@ def validar_reglas(esquema: Esquema, reglas: list[Regla]) -> list[Problema]:
         if cantidad > 1:
             error(clave, f"{nombre(clave)} tiene más de una recuperativa")
 
-    examenes = {r.examen for r in activas if not isinstance(r, Recuperativa)}
+    for clave, cantidad in puntos_por_nodo.items():
+        if cantidad > 1:
+            error(clave, f"{nombre(clave)} tiene más de una columna de puntos extra")
+    recuperativas = {r.recuperativa for r in activas if isinstance(r, Recuperativa)}
+    for regla in activas:
+        if isinstance(regla, PuntosExtra) and regla.puntos in recuperativas:
+            error(regla.puntos, f"{nombre(regla.puntos)} no puede ser recuperativa y puntos extra")
+
+    examenes = {r.examen for r in activas if isinstance(r, Eximicion | NotaRequerida)}
     if len(examenes) > 1:
         error("", "La eximición y la nota requerida indican exámenes distintos")
     return problemas
@@ -255,6 +304,25 @@ def _validar_recuperativa(regla: Recuperativa, nodos: dict[str, Nodo], error, no
         error(regla.recuperativa, f"{nombre(regla.recuperativa)} debe ser individual")
     if len([h for h in nodo.hijos if h is not hoja]) < 2:
         error(regla.nodo, f"{nombre(regla.nodo)} necesita al menos dos evaluaciones que reemplazar")
+
+
+def _validar_puntos_extra(
+    esquema: Esquema, regla: PuntosExtra, nodos: dict[str, Nodo], error, nombre
+) -> None:
+    nodo, hoja = nodos[regla.nodo], nodos[regla.puntos]
+    if nodo.tipo is not TipoNodo.PROMEDIO or nodo is esquema.raiz:
+        error(
+            regla.nodo,
+            f"Los puntos extra solo se suman a un promedio simple, y {nombre(regla.nodo)} no lo es",
+        )
+    if hoja not in nodo.hijos:
+        error(regla.puntos, f"{nombre(regla.puntos)} debe estar dentro de {nombre(regla.nodo)}")
+    if not hoja.es_hoja:
+        error(regla.puntos, f"{nombre(regla.puntos)} debe ser una nota")
+    if not [h for h in nodo.hijos if h is not hoja]:
+        error(regla.nodo, f"{nombre(regla.nodo)} necesita al menos una nota además de los puntos")
+    if not Decimal(0) < regla.maximo <= Decimal("6.0"):
+        error(regla.puntos, f"El máximo de puntos extra ({formatear(regla.maximo)}) no es válido")
 
 
 def _validar_examen(esquema: Esquema, examen: str, nodos, error, nombre) -> None:

@@ -16,7 +16,7 @@ from enum import Enum
 from pynotas.db.repos import cursos, grupos, notas
 from pynotas.db.repos.esquemas import id_de_clave
 from pynotas.db.repos.estudiantes import Estudiante, estudiantes_activos, listar_estudiantes
-from pynotas.dominio.decimales import leer_nota
+from pynotas.dominio.decimales import leer_decimal, leer_nota
 from pynotas.dominio.esquema import Esquema, EsquemaInvalido, Modo, Nodo
 from pynotas.dominio.motor import Ausencia, Nota
 from pynotas.dominio.reglas import Regla
@@ -64,10 +64,16 @@ class CalculoCurso:
 # --- ingresar ------------------------------------------------------------------
 
 
-def _leer(texto: str | Decimal | None) -> Decimal | None:
+def _leer(
+    texto: str | Decimal | None, con: sqlite3.Connection | None = None, evaluacion_id=None
+) -> Decimal | None:
+    """Lee una nota (1,0 a 7,0) o, si la evaluación es de puntos extra, sus puntos."""
     if texto is None or (isinstance(texto, str) and not texto.strip()):
         return None
-    return leer_nota(texto.strip() if isinstance(texto, str) else texto)
+    texto = texto.strip() if isinstance(texto, str) else texto
+    if con is None or evaluacion_id is None:
+        return leer_nota(texto)
+    return notas.validar_para(con, evaluacion_id, leer_decimal(texto))
 
 
 def ingresar_nota(
@@ -77,7 +83,7 @@ def ingresar_nota(
 
     En una evaluación grupal, la nota queda como excepción a la de su grupo.
     """
-    valor = _leer(texto)
+    valor = _leer(texto, con, evaluacion_id)
     with con:
         if valor is None:
             notas.borrar_nota(con, estudiante_id, evaluacion_id)
@@ -107,11 +113,11 @@ class CambioGrupo:
     texto: str | Decimal | None
 
 
-def _leer_todas(cambios: list) -> list[Decimal | None]:
+def _leer_todas(con: sqlite3.Connection, cambios: list) -> list[Decimal | None]:
     valores, errores = [], []
     for i, cambio in enumerate(cambios):
         try:
-            valores.append(_leer(cambio.texto))
+            valores.append(_leer(cambio.texto, con, cambio.evaluacion_id))
         except ValueError as error:
             errores.append((i, str(error)))
     if errores:
@@ -124,7 +130,7 @@ def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
 
     Primero lee todas; si alguna no es válida no guarda ninguna (NotasInvalidas).
     """
-    valores = _leer_todas(cambios)
+    valores = _leer_todas(con, cambios)
     with con:
         for cambio, valor in zip(cambios, valores, strict=True):
             if valor is None:
@@ -136,7 +142,7 @@ def ingresar_varias(con: sqlite3.Connection, cambios: list[Cambio]) -> int:
 
 def ingresar_varias_grupo(con: sqlite3.Connection, cambios: list[CambioGrupo]) -> int:
     """Como ingresar_varias, para notas de grupo."""
-    valores = _leer_todas(cambios)
+    valores = _leer_todas(con, cambios)
     with con:
         for cambio, valor in zip(cambios, valores, strict=True):
             if valor is None:
@@ -183,7 +189,7 @@ def numeros_de_grupo(con: sqlite3.Connection, curso_id: int) -> dict[int, int]:
 def ingresar_nota_grupo(
     con: sqlite3.Connection, grupo_id: int, evaluacion_id: int, texto: str | Decimal | None
 ) -> None:
-    valor = _leer(texto)
+    valor = _leer(texto, con, evaluacion_id)
     with con:
         if valor is None:
             notas.borrar_nota_grupo(con, grupo_id, evaluacion_id)

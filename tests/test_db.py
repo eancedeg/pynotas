@@ -408,3 +408,37 @@ def test_migra_el_historial_de_publicaciones_de_la_version_2(tmp_path):
     )
     con.execute("DELETE FROM curso")  # sigue borrándose con el curso
     assert con.execute("SELECT count(*) FROM publicacion").fetchone()[0] == 0
+
+
+def test_migra_las_reglas_de_la_version_3(tmp_path):
+    """La tabla regla se rehace para aceptar puntos extra, sin perder reglas."""
+    import sqlite3
+
+    from pynotas.db.conexion import _script_esquema
+
+    script = (
+        _script_esquema()
+        .replace(
+            "CHECK (tipo IN ('recuperativa','eximicion','nota_requerida','puntos_extra'))",
+            "CHECK (tipo IN ('recuperativa','eximicion','nota_requerida'))",
+        )
+        .replace(f"PRAGMA user_version = {VERSION_ESQUEMA};", "PRAGMA user_version = 3;")
+    )
+    ruta = tmp_path / "notas.db"
+    vieja = sqlite3.connect(ruta)
+    vieja.executescript(script)
+    vieja.execute("INSERT INTO curso (asignatura, nrc, semestre) VALUES ('X', '1', '2026-2')")
+    vieja.execute(
+        "INSERT INTO regla (curso_id, tipo, parametros) VALUES (1, 'nota_requerida', '{}')"
+    )
+    vieja.commit()
+    with pytest.raises(sqlite3.IntegrityError):
+        vieja.execute(
+            "INSERT INTO regla (curso_id, tipo, parametros) VALUES (1, 'puntos_extra', '{}')"
+        )
+    vieja.close()
+
+    con = abrir(ruta)
+    assert con.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA
+    assert con.execute("SELECT tipo FROM regla").fetchone()[0] == "nota_requerida"
+    con.execute("INSERT INTO regla (curso_id, tipo, parametros) VALUES (1, 'puntos_extra', '{}')")

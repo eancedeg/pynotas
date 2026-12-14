@@ -16,6 +16,7 @@ from decimal import Decimal
 
 from pynotas.db.repos import cursos, plantillas
 from pynotas.db.repos.esquemas import id_de_clave
+from pynotas.dominio.decimales import formatear, leer_decimal
 from pynotas.dominio.esquema import (
     AGRUPACION_POR_DEFECTO,
     Esquema,
@@ -32,8 +33,10 @@ from pynotas.dominio.plantillas_incluidas import PLANTILLAS_INCLUIDAS, Plantilla
 from pynotas.dominio.reglas import (
     MINIMO_COMPONENTES_POR_DEFECTO,
     NP_MINIMA_POR_DEFECTO,
+    PUNTOS_MAXIMO_POR_DEFECTO,
     Eximicion,
     NotaRequerida,
+    PuntosExtra,
     Recuperativa,
     Regla,
     validar_reglas,
@@ -96,6 +99,15 @@ class EditorEsquema:
             and padre.tipo is TipoNodo.PROMEDIO
             and padre is not self.esquema.raiz
         )
+
+    def puntos_extra(self, clave: str) -> PuntosExtra | None:
+        """La regla de puntos extra cuya nota es ``clave``, si la hay."""
+        return next(
+            (r for r in self.reglas if isinstance(r, PuntosExtra) and r.puntos == clave), None
+        )
+
+    def es_puntos_extra(self, clave: str) -> bool:
+        return self.puntos_extra(clave) is not None
 
     def recuperativa_del_nodo(self, clave_nodo: str) -> str | None:
         for r in self.reglas:
@@ -276,6 +288,9 @@ class EditorEsquema:
             if not (isinstance(r, Recuperativa) and padre is not None and r.nodo == padre.clave)
         ]
         if activa:
+            self.reglas = [
+                r for r in self.reglas if not (isinstance(r, PuntosExtra) and r.puntos == clave)
+            ]
             if not self.puede_ser_recuperativa(clave):
                 raise EsquemaInvalido(
                     "Solo una nota dentro de un promedio simple puede ser recuperativa"
@@ -284,6 +299,49 @@ class EditorEsquema:
                 raise EsquemaInvalido("La recuperativa debe ser individual")
             self.reglas.append(Recuperativa(padre.clave, clave))
         return self._guardar(clave) if guardar else clave
+
+    def marcar_puntos_extra(
+        self, clave: str, activa: bool, maximo: Decimal = PUNTOS_MAXIMO_POR_DEFECTO
+    ) -> str:
+        """Marca (o desmarca) una nota de un promedio como puntos extra que se suman a él."""
+        padre = self.padre(clave)
+        self.reglas = [
+            r for r in self.reglas
+            if not (isinstance(r, PuntosExtra) and (r.puntos == clave or
+                    (padre is not None and r.nodo == padre.clave)))
+        ]  # fmt: skip
+        if activa:
+            if not self.puede_ser_recuperativa(clave):
+                raise EsquemaInvalido(
+                    "Solo una nota dentro de un promedio simple puede ser de puntos extra"
+                )
+            if not Decimal(0) < maximo <= Decimal("6.0"):
+                raise EsquemaInvalido("El máximo de puntos extra debe ser mayor que 0")
+            mayores = self._notas_mayores_que(clave, maximo)
+            if mayores:
+                raise EsquemaInvalido(
+                    f"«{self.nodo(clave).nombre}» ya tiene {mayores} notas sobre "
+                    f"{formatear(maximo)}: bórralas o corrígelas antes"
+                )
+            self.reglas = [
+                r for r in self.reglas
+                if not (isinstance(r, Recuperativa) and r.recuperativa == clave)
+            ]  # fmt: skip
+            self.reglas.append(PuntosExtra(padre.clave, clave, maximo))
+        return self._guardar(clave)
+
+    def _notas_mayores_que(self, clave: str, maximo: Decimal) -> int:
+        evaluacion_id = id_de_clave(clave)
+        if evaluacion_id is None:
+            return 0
+        valores = [
+            f[0]
+            for tabla in ("nota", "nota_grupo")
+            for f in self.con.execute(
+                f"SELECT valor FROM {tabla} WHERE evaluacion_id = ?", (evaluacion_id,)
+            )
+        ]
+        return sum(1 for v in valores if leer_decimal(v) > maximo)
 
     def configurar_examen(
         self,
@@ -294,7 +352,7 @@ class EditorEsquema:
         np_minima: Decimal = NP_MINIMA_POR_DEFECTO,
         minimo_componentes: Decimal = MINIMO_COMPONENTES_POR_DEFECTO,
     ) -> None:
-        self.reglas = [r for r in self.reglas if isinstance(r, Recuperativa)]
+        self.reglas = [r for r in self.reglas if isinstance(r, Recuperativa | PuntosExtra)]
         if examen is not None:
             if eximicion:
                 self.reglas.append(Eximicion(examen, (), np_minima, minimo_componentes))

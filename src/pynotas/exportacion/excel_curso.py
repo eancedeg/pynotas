@@ -133,8 +133,9 @@ def _color_nota(valor: Decimal, aprobacion: Decimal) -> str:
 
 
 def _escribir_valor(
-    celda, fila: FilaCurso, col: pub.Columna, examen: str | None, aprobacion: Decimal
-) -> None:
+    celda, fila: FilaCurso, col: pub.Columna, examen: str | None, aprobacion: Decimal,
+    puntos: set[str] = frozenset(),
+) -> None:  # fmt: skip
     """Pone el valor de una columna (nota, resultado, NP, eximido, requerida o final)."""
     r = fila.resultado
     activo = fila.estudiante.activo
@@ -156,6 +157,10 @@ def _escribir_valor(
 
     if col.nodo is not None and col.es_hoja:
         c = fila.celdas[col.clave]
+        if col.clave in puntos:  # puntos extra: no son nota, sin colores
+            if c.valor is not None:
+                celda.value, celda.number_format = c.valor, "0.0"
+            return
         if c.fuente is Fuente.SIN_GRUPO:
             celda.value = "sin grupo"
         elif r is not None and r.eximido and col.clave == examen:
@@ -200,6 +205,7 @@ def _hoja_notas(
     fijas = ["N°", "Apellidos", "Nombres", "RUT", "Estado", "Grupo"]
     h = _Hoja(libro, nombre, titulo, [*fijas, *(c.titulo for c in columnas)])
     examen = pub._examen(calculo.reglas)
+    puntos = pub.claves_de_puntos(calculo.reglas)
     for c, col in enumerate(columnas, start=len(fijas) + 1):
         if col.nodo is None or not col.es_hoja:
             h.hoja.cell(_FILA_TITULOS, c).fill = _relleno(RESULTADO)
@@ -215,7 +221,7 @@ def _hoja_notas(
             celda.border = _BORDE
             if not e.activo:
                 celda.font = _fuente(italic=True, color=GRIS)
-            _escribir_valor(celda, fila, col, examen, aprobacion)
+            _escribir_valor(celda, fila, col, examen, aprobacion, puntos)
     h.anchos({1: 5, 2: 24, 3: 24, 4: 14, 5: 10, 6: 8}, por_defecto=11)
     h.hoja.row_dimensions[_FILA_TITULOS].height = 30
     if calculo.error:

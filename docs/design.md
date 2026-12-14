@@ -29,6 +29,7 @@ La planilla actual aplica las reglas de esta tabla. Son el primer esquema que la
 Reglas derivadas:
 
 - **Nota de presentación (NP):** (0,36 × S + 0,14 × L + 0,20 × P) / 0,7, a 1 decimal.
+- **Puntos extra (Química):** décimas por participación (0,0 a 0,8) que se suman al promedio de Solemnes o de Laboratorio antes de redondearlo, con tope 7,0. Ver `docs/fase4.md`.
 - **Eximición:** NP ≥ 5,0 y Solemnes, Laboratorio y Proyecto ≥ 4,0 cada uno. El eximido tiene nota final = NP.
 - **Nota requerida en el examen:** (3,95 − 0,36 × S − 0,20 × P − 0,14 × L) / 0,3. Si supera 7,0, se informa «Imposible».
 - **Nota final sin eximición:** 0,36 × S + 0,20 × P + 0,14 × L + 0,30 × Examen, a 1 decimal.

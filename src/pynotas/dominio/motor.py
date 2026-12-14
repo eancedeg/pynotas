@@ -10,6 +10,8 @@ Reglas (docs/fase2.md):
   interno redondea su resultado si su redondeo es «al resultado».
 - La recuperativa reemplaza siempre a la nota más baja de su nodo, aunque sea
   todavía más baja. Si está vacía, no la rindió: no reemplaza nada.
+- Los puntos extra no se promedian: se suman al resultado de su nodo antes de
+  redondearlo, con tope 7,0. Vacíos cuentan como 0 y no son faltantes.
 """
 
 from collections.abc import Mapping
@@ -17,9 +19,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum
 
-from pynotas.dominio.decimales import NOTA_MINIMA, redondear
+from pynotas.dominio.decimales import NOTA_MAXIMA, NOTA_MINIMA, redondear
 from pynotas.dominio.esquema import CIEN, Esquema, EsquemaInvalido, Nodo, Redondeo, TipoNodo
-from pynotas.dominio.reglas import Recuperativa, Regla
+from pynotas.dominio.reglas import PuntosExtra, Recuperativa, Regla
 
 
 class Ausencia(Enum):
@@ -80,8 +82,9 @@ def calcular(esquema: Esquema, reglas: list[Regla], notas: Mapping[str, Nota]) -
     recuperativas = {
         r.nodo: r.recuperativa for r in reglas if isinstance(r, Recuperativa) and r.activa
     }
+    puntos = {r.nodo: r.puntos for r in reglas if isinstance(r, PuntosExtra) and r.activa}
     calculo = Calculo(esquema)
-    _calcular_nodo(esquema.raiz, notas, recuperativas, calculo)
+    _calcular_nodo(esquema.raiz, notas, recuperativas, calculo, puntos)
     return calculo
 
 
@@ -90,15 +93,33 @@ def _redondear_si(nodo: Nodo, valor: Decimal, cuando: Redondeo) -> Decimal:
 
 
 def _calcular_nodo(
-    nodo: Nodo, notas: Mapping[str, Nota], recuperativas: dict[str, str], calculo: Calculo
+    nodo: Nodo,
+    notas: Mapping[str, Nota],
+    recuperativas: dict[str, str],
+    calculo: Calculo,
+    puntos: dict[str, str] | None = None,
 ) -> Resultado:
+    puntos = puntos or {}
     if nodo.es_hoja:
         resultado = _calcular_hoja(nodo, notas.get(nodo.clave, Ausencia.VACIA))
     else:
-        hijos = [(h, _calcular_nodo(h, notas, recuperativas, calculo)) for h in nodo.hijos]
-        resultado = _combinar(nodo, hijos, recuperativas.get(nodo.clave), calculo)
+        hijos = [(h, _calcular_nodo(h, notas, recuperativas, calculo, puntos)) for h in nodo.hijos]
+        extra = Decimal(0)
+        if (clave_puntos := puntos.get(nodo.clave)) is not None:
+            hijos, extra = _separar_puntos(hijos, clave_puntos, calculo)
+        resultado = _combinar(nodo, hijos, recuperativas.get(nodo.clave), calculo, extra)
     calculo.resultados[nodo.clave] = resultado
     return resultado
+
+
+def _separar_puntos(
+    hijos: list[tuple[Nodo, Resultado]], clave: str, calculo: Calculo
+) -> tuple[list[tuple[Nodo, Resultado]], Decimal]:
+    """Quita los puntos extra de los hijos; vacíos valen 0 y no son faltantes."""
+    hoja = next(r for h, r in hijos if h.clave == clave)
+    extra = Decimal(0) if hoja.faltantes else hoja.valor
+    calculo.resultados[clave] = Resultado(extra)
+    return [(h, r) for h, r in hijos if h.clave != clave], extra
 
 
 def _calcular_hoja(nodo: Nodo, nota: Nota) -> Resultado:
@@ -112,6 +133,7 @@ def _combinar(
     hijos: list[tuple[Nodo, Resultado]],
     clave_recuperativa: str | None,
     calculo: Calculo,
+    extra: Decimal = Decimal(0),
 ) -> Resultado:
     if not hijos:
         raise EsquemaInvalido(f"«{nodo.nombre}» no tiene evaluaciones: no se puede calcular")
@@ -123,6 +145,8 @@ def _combinar(
         valor = sum((r.valor for _, r in hijos), Decimal(0)) / len(hijos)
     else:
         valor = sum((r.valor * h.peso for h, r in hijos), Decimal(0)) / CIEN
+    if extra:
+        valor = min(valor + extra, NOTA_MAXIMA)  # se suman antes de redondear, con tope 7,0
     faltantes = tuple(f for _, r in hijos for f in r.faltantes)
     return Resultado(_redondear_si(nodo, valor, Redondeo.AL_RESULTADO), faltantes, reemplazada)
 

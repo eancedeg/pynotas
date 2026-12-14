@@ -16,9 +16,9 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from pynotas.db.repos import cursos, publicaciones
-from pynotas.dominio.decimales import formatear, texto_resultado
+from pynotas.dominio.decimales import formatear, texto_puntos, texto_resultado
 from pynotas.dominio.esquema import Esquema, Nodo
-from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
+from pynotas.dominio.reglas import Eximicion, NotaRequerida, PuntosExtra, Regla
 from pynotas.dominio.rut import formatear as formatear_rut
 from pynotas.servicios.notas import FilaCurso, Fuente, calcular_curso
 
@@ -74,6 +74,11 @@ def singular(nombre: str) -> str:
     if minuscula.endswith("es") and minuscula[-3] not in _VOCALES and minuscula[-4] in _VOCALES:
         return nombre  # Control-es, Evaluación-es: no se adivina
     return f"{cabeza} {palabra[:-1]}" if cabeza else palabra[:-1]
+
+
+def claves_de_puntos(reglas: list[Regla]) -> set[str]:
+    """Hojas de puntos extra (se muestran con un decimal y no son notas)."""
+    return {r.puntos for r in reglas if isinstance(r, PuntosExtra) and r.activa}
 
 
 def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
@@ -165,7 +170,9 @@ def texto_nota(valor: Decimal) -> str:
     return formatear(valor, 2)
 
 
-def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:
+def _valor(
+    fila: FilaCurso, col: Columna, examen: str | None, incluir: bool, puntos: set[str] = frozenset()
+) -> Valor:
     r = fila.resultado
 
     def calculado(texto: str, faltantes) -> Valor:
@@ -179,6 +186,8 @@ def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> 
             ignorado = r.eximido and col.clave == examen
             if celda.valor is None or celda.fuente is Fuente.SIN_GRUPO or ignorado:
                 return Valor("")
+            if col.clave in puntos:
+                return Valor(texto_puntos(celda.valor))
             return Valor(texto_nota(celda.valor))  # el examen también: se ingresa
         res = r.calculo[col.clave]
         return calculado(texto_resultado(res.valor), res.faltantes)
@@ -228,10 +237,11 @@ def armar_publicacion(
     if not columnas:
         raise SinColumnas("Elige al menos una evaluación para publicar")
     examen = _examen(calculo.reglas)
+    puntos = claves_de_puntos(calculo.reglas)
     filas = [
         FilaPublicada(
             formatear_rut(f.estudiante.rut),
-            [_valor(f, c, examen, incluir_provisorios) for c in columnas],
+            [_valor(f, c, examen, incluir_provisorios, puntos) for c in columnas],
         )
         for f in calculo.filas
         if f.estudiante.activo

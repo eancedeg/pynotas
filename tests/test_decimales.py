@@ -145,3 +145,12 @@ class TestTextos:
         assert texto_resultado(Decimal("5.0")) == "5,0"
         assert texto_resultado(Decimal("6")) == "6,0"
         assert texto_resultado(Decimal("5.99")) == "5,99"
+
+
+def test_validar_puntos():
+    from pynotas.dominio.decimales import NotaFueraDeRango, validar_puntos
+
+    assert validar_puntos(Decimal("0.8"), Decimal("0.8")) == Decimal("0.8")
+    assert validar_puntos(Decimal("0"), Decimal("0.8")) == Decimal("0")
+    with pytest.raises(NotaFueraDeRango, match="entre 0,0 y 0,8"):
+        validar_puntos(Decimal("0.9"), Decimal("0.8"))

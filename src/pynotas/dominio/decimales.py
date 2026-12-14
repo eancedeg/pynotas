@@ -87,6 +87,14 @@ def texto_ingresada(valor: Decimal) -> str:
     return formatear(valor)
 
 
+def texto_puntos(valor: Decimal) -> str:
+    """Puntos extra, con al menos un decimal: 0,5 → «0,5»; 0,25 → «0,25»."""
+    _exigir_decimal(valor)
+    if -valor.as_tuple().exponent < 1:
+        return formatear(valor, 1)
+    return formatear(valor)
+
+
 def texto_resultado(valor: Decimal) -> str:
     """Resultado calculado: un decimal (Solemnes «5,0», NP, nota final); uno que el
     esquema no redondea (Entregas 5,99) va con dos, para no mostrar un valor distinto."""
@@ -103,6 +111,20 @@ def validar_nota(valor: Decimal) -> Decimal:
         raise NotaFueraDeRango(
             f"La nota {formatear(valor)} está fuera del rango "
             f"{formatear(NOTA_MINIMA)} a {formatear(NOTA_MAXIMA)}"
+        )
+    return valor
+
+
+PUNTOS_MINIMO = Decimal("0.0")
+
+
+def validar_puntos(valor: Decimal, maximo: Decimal) -> Decimal:
+    """Puntos extra: entre 0,0 y ``maximo``; si no, lanza NotaFueraDeRango."""
+    _exigir_decimal(valor)
+    if not PUNTOS_MINIMO <= valor <= maximo:
+        raise NotaFueraDeRango(
+            f"Los puntos extra ({formatear(valor)}) deben estar entre "
+            f"{formatear(PUNTOS_MINIMO)} y {formatear(maximo)}"
         )
     return valor
 

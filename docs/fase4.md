@@ -17,6 +17,17 @@ Estadísticas del curso: aprobación, distribución y comparación de evaluacion
 - **Gráficos con QtCharts** (paquete `PyQt6-Charts`, de la misma versión que PyQt6): se integran en la interfaz y no agregan matplotlib, que engordaría el ejecutable. Si `PyQt6-Charts` diera problemas con PyInstaller, el plan B es dibujar los mismos gráficos con QPainter, como el PDF.
 - **Colores:** los mismos de la aplicación: aprobado verde `#a8dcb0`, reprobado rojo `#f4a6a6`, incompleto ámbar `#ffe69c`, sin nota gris.
 
+## Puntos extra (antes del paso 2)
+
+En Química, las décimas que los estudiantes acumulan por participar (0,0 a 0,8) se suman a la nota final de Solemnes (profesor) o de Laboratorio (ayudante). Se resuelven en el esquema, con una regla como la recuperativa:
+
+- Se agrega una nota a la rama (por ejemplo, «Puntos extra» dentro de Solemnes) y en la pestaña Esquema se marca «Son puntos extra», con su máximo (0,8 por defecto).
+- No se promedia: se suma al resultado de la rama **antes de redondearlo**, con **tope 7,0**, como la planilla: REDONDEAR(PROMEDIO(…) + puntos; 1). Con recuperativa, la suma va después del reemplazo.
+- Vacía vale 0 y no es una nota faltante. Se ingresa de 0,0 al máximo (también al pegar).
+- Solo dentro de un promedio simple; una nota no puede ser recuperativa y puntos extra a la vez.
+- Se ve y se publica con un decimal y sin colores de aprobación; las estadísticas no la cuentan como nota.
+- Esquema de la base 4: la tabla `regla` acepta el tipo `puntos_extra`.
+
 ## Pantalla Estadísticas
 
 - A la izquierda, el árbol con las evaluaciones (como en Publicar, sin casillas: se selecciona una).

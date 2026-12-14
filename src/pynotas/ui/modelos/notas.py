@@ -13,9 +13,16 @@ from decimal import Decimal
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPixmap
 
-from pynotas.dominio.decimales import formatear, redondear, texto_ingresada, texto_resultado
+from pynotas.dominio.decimales import (
+    formatear,
+    redondear,
+    texto_ingresada,
+    texto_puntos,
+    texto_resultado,
+)
 from pynotas.dominio.esquema import Esquema, Modo, Nodo
 from pynotas.dominio.motor import Ausencia, Faltante, Resultado
+from pynotas.dominio.reglas import PuntosExtra
 from pynotas.servicios.notas import CalculoCurso, Celda, FilaCurso, Fuente
 
 FIJAS = ("N°", "Apellidos", "Nombres", "Grupo")
@@ -99,6 +106,13 @@ def _subarbol(nodo: Nodo) -> list[Nodo]:
     return [nodo, *(d for h in nodo.hijos for d in _subarbol(h))]
 
 
+def _puntos_extra(calculo: CalculoCurso | None) -> dict[str, PuntosExtra]:
+    """Hoja de puntos extra → su regla."""
+    if calculo is None:
+        return {}
+    return {r.puntos: r for r in calculo.reglas if isinstance(r, PuntosExtra) and r.activa}
+
+
 def mostrar(valor: Decimal) -> str:
     """Un resultado calculado: un decimal, o dos si el esquema no lo redondea."""
     return texto_resultado(valor)
@@ -121,6 +135,7 @@ class ModeloNotas(QAbstractTableModel):
         self.mostrar_retirados = True
         self.solo_lectura = False
         self.numeros_grupo: dict[int, int] = {}
+        self.puntos: dict[str, PuntosExtra] = {}  # hojas de puntos extra
         # Verde/rojo según la nota de aprobación (None: sin colores).
         self.aprobacion: Decimal | None = Decimal("4.0")
         # Lo pone la pestaña: guarda la nota y devuelve si se aceptó.
@@ -137,6 +152,7 @@ class ModeloNotas(QAbstractTableModel):
         self.beginResetModel()
         self.calculo = calculo
         self.numeros_grupo = numeros_grupo or {}
+        self.puntos = _puntos_extra(calculo)
         self.columnas = columnas_de(calculo.esquema, clave) if calculo and clave else []
         self._filtrar()
         self.endResetModel()
@@ -144,6 +160,7 @@ class ModeloNotas(QAbstractTableModel):
     def actualizar(self, calculo: CalculoCurso, numeros_grupo: dict[int, int]) -> None:
         """Mismos estudiantes y columnas, valores nuevos (tras editar una nota)."""
         self.calculo = calculo
+        self.puntos = _puntos_extra(calculo)
         self.numeros_grupo = numeros_grupo
         self._filtrar()
         if self.rowCount() and self.columnCount():
@@ -308,7 +325,9 @@ class ModeloNotas(QAbstractTableModel):
 
     def _hoja(self, fila: FilaCurso, col: Columna, rol):
         celda: Celda = fila.celdas[col.nodo.clave]
-        texto = "" if celda.valor is None else texto_ingresada(celda.valor)
+        puntos = self.puntos.get(col.nodo.clave)
+        formato = texto_ingresada if puntos is None else texto_puntos
+        texto = "" if celda.valor is None else formato(celda.valor)
         if rol == Qt.ItemDataRole.DisplayRole:
             if celda.fuente is Fuente.SIN_GRUPO:
                 return "sin grupo"
@@ -328,7 +347,7 @@ class ModeloNotas(QAbstractTableModel):
                 fuente.setItalic(True)
             return fuente
         if rol == Qt.ItemDataRole.BackgroundRole:
-            if (color := self._color_aprobacion(fila, celda.valor)) is not None:
+            if puntos is None and (color := self._color_aprobacion(fila, celda.valor)) is not None:
                 return color
             if celda.fuente is Fuente.GRUPO:
                 return QBrush(COLOR_GRUPO)
@@ -345,6 +364,13 @@ class ModeloNotas(QAbstractTableModel):
 
     def _ayuda_hoja(self, fila, col, celda: Celda, reemplazada) -> str | None:
         partes = []
+        puntos = self.puntos.get(col.nodo.clave)
+        if puntos is not None:
+            padre = self.calculo.esquema.buscar(puntos.nodo).nombre
+            partes.append(
+                f"Puntos extra (0,0 a {formatear(puntos.maximo)}): se suman a «{padre}», "
+                "con tope 7,0. Vacío: 0."
+            )
         numero = self.numeros_grupo.get(celda.grupo_id) if celda.grupo_id else None
         if celda.fuente is Fuente.GRUPO:
             partes.append(f"Nota del Grupo {numero}")

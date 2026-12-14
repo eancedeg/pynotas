@@ -16,7 +16,7 @@ from enum import Enum
 
 from pynotas.db.repos.estudiantes import obtener_estudiante
 from pynotas.db.repos.grupos import OtroCurso, obtener_grupo
-from pynotas.dominio.decimales import a_texto_db, leer_decimal, validar_nota
+from pynotas.dominio.decimales import a_texto_db, leer_decimal, validar_nota, validar_puntos
 
 
 class Origen(Enum):
@@ -60,6 +60,28 @@ def obtener_hoja(con: sqlite3.Connection, evaluacion_id: int) -> Hoja:
     return Hoja(f["id"], f["curso_id"], f["nombre"], f["modo"], f["agrupacion_id"])
 
 
+# --- rango de cada evaluación ------------------------------------------------------
+
+
+def maximo_de_puntos(con: sqlite3.Connection, evaluacion_id: int) -> Decimal | None:
+    """Si la evaluación es de puntos extra, su máximo; si es una nota normal, None."""
+    fila = con.execute(
+        """SELECT json_extract(parametros, '$.maximo') FROM regla
+           WHERE tipo = 'puntos_extra' AND activa = 1
+             AND json_extract(parametros, '$.puntos') = ?""",
+        (f"e{evaluacion_id}",),
+    ).fetchone()
+    if fila is None:
+        return None
+    return leer_decimal(fila[0]) if fila[0] is not None else Decimal("0.8")
+
+
+def validar_para(con: sqlite3.Connection, evaluacion_id: int, valor: Decimal) -> Decimal:
+    """Nota de 1,0 a 7,0, o puntos extra de 0,0 a su máximo (NotaFueraDeRango si no)."""
+    maximo = maximo_de_puntos(con, evaluacion_id)
+    return validar_nota(valor) if maximo is None else validar_puntos(valor, maximo)
+
+
 # --- notas individuales (y excepciones) -------------------------------------------
 
 
@@ -73,7 +95,7 @@ def poner_nota(
     hoja = obtener_hoja(con, evaluacion_id)
     if obtener_estudiante(con, estudiante_id).curso_id != hoja.curso_id:
         raise OtroCurso("El estudiante no es de este curso")
-    texto = a_texto_db(validar_nota(valor))
+    texto = a_texto_db(validar_para(con, evaluacion_id, valor))
     con.execute(
         """INSERT INTO nota (estudiante_id, evaluacion_id, valor, origen)
            VALUES (?, ?, ?, ?)
@@ -137,7 +159,7 @@ def poner_nota_grupo(
     con.execute(
         """INSERT INTO nota_grupo (grupo_id, evaluacion_id, valor) VALUES (?, ?, ?)
            ON CONFLICT (grupo_id, evaluacion_id) DO UPDATE SET valor = excluded.valor""",
-        (grupo_id, evaluacion_id, a_texto_db(validar_nota(valor))),
+        (grupo_id, evaluacion_id, a_texto_db(validar_para(con, evaluacion_id, valor))),
     )
 
 

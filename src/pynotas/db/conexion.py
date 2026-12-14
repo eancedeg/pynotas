@@ -11,7 +11,7 @@ import sqlite3
 from importlib.resources import files
 from pathlib import Path
 
-VERSION_ESQUEMA = 3
+VERSION_ESQUEMA = 4
 
 # Migraciones: de la versión N a la N + 1. Cada una se aplica en una sola
 # transacción; la base no queda nunca a medio migrar.
@@ -36,6 +36,22 @@ MIGRACIONES = {
             SELECT id, curso_id, fecha, evaluaciones, formato FROM publicacion;
         DROP TABLE publicacion;
         ALTER TABLE publicacion_v3 RENAME TO publicacion;
+    """,
+    # Regla de puntos extra (décimas por participación que se suman a un promedio).
+    3: """
+        CREATE TABLE regla_v4 (
+          id INTEGER PRIMARY KEY,
+          curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
+          evaluacion_id INTEGER REFERENCES evaluacion(id) ON DELETE CASCADE,
+          tipo TEXT NOT NULL
+            CHECK (tipo IN ('recuperativa','eximicion','nota_requerida','puntos_extra')),
+          parametros TEXT NOT NULL CHECK (json_valid(parametros)),
+          activa INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0,1))
+        ) STRICT;
+        INSERT INTO regla_v4 SELECT id, curso_id, evaluacion_id, tipo, parametros, activa
+            FROM regla;
+        DROP TABLE regla;
+        ALTER TABLE regla_v4 RENAME TO regla;
     """,
 }
 EN_MEMORIA = ":memory:"

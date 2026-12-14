@@ -147,3 +147,49 @@ class TestRecuperativa:
         laboratorio = c[buscar(q, "Laboratorio").clave]
         assert laboratorio.reemplazada == buscar(q, "Laboratorio 2").clave
         assert laboratorio.valor == D("5.5")  # (6,0 + 5,0) / 2
+
+
+class TestPuntosExtra:
+    """Como la planilla de Química: REDONDEAR(PROMEDIO(...) + Puntos extra; 1), con tope 7,0."""
+
+    @pytest.fixture
+    def con_puntos(self, elec):
+        solemnes = buscar(elec, "Solemnes")
+        puntos = nota("Puntos extra")
+        solemnes.hijos.append(puntos)
+        from pynotas.dominio.reglas import PuntosExtra
+
+        reglas = [*reglas_del_diseno(elec), PuntosExtra(solemnes.clave, puntos.clave)]
+        return elec, reglas
+
+    def calcular(self, con_puntos, **notas):
+        esquema, reglas = con_puntos
+        return calcular(esquema, reglas, con_notas(esquema, **notas))
+
+    def test_se_suman_antes_de_redondear(self, con_puntos):
+        c = self.calcular(con_puntos, Solemne_1="4.3", Solemne_2="5.6", Puntos_extra="0.5")
+        assert valor(c, con_puntos[0], "Solemnes") == D("5.5")  # 4,95 + 0,5 = 5,45 → 5,5
+
+    def test_con_recuperativa(self, con_puntos):
+        c = self.calcular(
+            con_puntos, Solemne_1="3.0", Solemne_2="5.0", Recuperativa="4.0", Puntos_extra="0.3"
+        )
+        assert valor(c, con_puntos[0], "Solemnes") == D("4.8")  # (5,0 + 4,0)/2 + 0,3
+
+    def test_tope_siete(self, con_puntos):
+        c = self.calcular(con_puntos, Solemne_1="6.8", Solemne_2="6.8", Puntos_extra="0.8")
+        assert valor(c, con_puntos[0], "Solemnes") == D("7.0")
+
+    def test_vacios_valen_cero_y_no_faltan(self, con_puntos):
+        esquema, _ = con_puntos
+        c = self.calcular(con_puntos, Solemne_1="4.3", Solemne_2="5.6")
+        solemnes = c[buscar(esquema, "Solemnes").clave]
+        assert solemnes.valor == D("5.0") and solemnes.completo
+        assert valor(c, esquema, "Puntos extra") == D("0")
+
+    def test_entran_a_la_nota_final(self, con_puntos):
+        esquema, _ = con_puntos
+        sin = self.calcular(con_puntos, **COMPLETAS)
+        con = self.calcular(con_puntos, **COMPLETAS, Puntos_extra="0.8")
+        assert valor(con, esquema, "Solemnes") == valor(sin, esquema, "Solemnes") + D("0.8")
+        assert con.final.valor > sin.final.valor
