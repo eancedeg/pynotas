@@ -326,7 +326,7 @@ class TestPegarPorRut:
         pestana.pegar(f"{r3}\t6,0\t5,0\n{ajeno}\t1,0\t1,0\n\n{int(r0[:-1])}{r0[-1]}\t4,3\t5,6\n")
         assert texto(pestana, 0, "Solemne 1") == "4,30"
         assert texto(pestana, 0, "Solemne 2") == "5,60"
-        assert texto(pestana, 3, "Solemne 1") == "6,0"
+        assert texto(pestana, 3, "Solemne 1") == "6,00"
         assert texto(pestana, 1, "Solemne 1") == ""  # no venía en el bloque
         estado = pestana.estado.text()
         assert "Se pegaron 4 notas" in estado and "Pegado por RUT" in estado
@@ -418,7 +418,7 @@ class TestNotasPorGrupo:
         sel.select(i, sel.SelectionFlag.ClearAndSelect)
         assert pestana._excepciones_seleccionadas() == [i]
         pestana.volver_al_grupo()
-        assert texto(pestana, 1, "Entrega 1") == "5,5"
+        assert texto(pestana, 1, "Entrega 1") == "5,50"
         assert m.data(i, Qt.ItemDataRole.DecorationRole) is None
         assert "Vuelven a tener la nota de su grupo" in pestana.estado.text()
 
