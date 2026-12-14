@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 
 from pynotas.db.repos import cursos
-from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.decimales import formatear
 from pynotas.dominio.esquema import Esquema, Nodo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
 from pynotas.dominio.rut import formatear as formatear_rut
@@ -132,16 +132,17 @@ class Publicacion:
         return [[f.rut, *(v.texto for v in f.valores)] for f in self.filas]
 
 
+DECIMALES_PUBLICADOS = 2  # la universidad pide entregar las notas con dos decimales
+
+
 def texto_nota(valor: Decimal) -> str:
-    """Nota a 1 decimal con coma (como se calcula: 5,56 → 5,6)."""
-    return formatear(redondear(valor, 1))
+    """Con dos decimales y coma, tal como se ingresó: 5,56 → «5,56»; 6 → «6,00»."""
+    return formatear(valor, DECIMALES_PUBLICADOS)
 
 
 def texto_resultado(valor: Decimal) -> str:
-    """Resultado con coma; uno sin redondear (Entregas 5,99) lleva hasta 2 decimales."""
-    if -valor.as_tuple().exponent > 2:
-        return formatear(valor, 2)
-    return formatear(valor)
+    """Resultados también con dos decimales: Solemnes 5,0 → «5,00»; Entregas «5,99»."""
+    return formatear(valor, DECIMALES_PUBLICADOS)
 
 
 def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:
@@ -176,7 +177,8 @@ def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> 
             return calculado("Eximido", faltantes_np)
         if q is None:
             return Valor("")
-        return calculado("Imposible" if q.imposible else formatear(q.valor), q.faltantes)
+        texto = "Imposible" if q.imposible else texto_resultado(q.valor)
+        return calculado(texto, q.faltantes)
     return calculado(texto_resultado(r.final), r.faltantes)  # FINAL
 
 

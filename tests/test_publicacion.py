@@ -120,27 +120,28 @@ class TestArmar:
         )
         assert p.encabezados == ["RUT", "Solemne 2", "Solemnes", "Nota final"]
 
-    def test_notas_a_un_decimal_y_vacias(self, con, curso):
+    def test_notas_con_dos_decimales_y_vacias(self, con, curso):
         curso_id, esquema, ests = curso
         p = pub.armar_publicacion(
             con, curso_id, [clave(esquema, "Solemne 1"), clave(esquema, "Solemne 2")]
         )
         valores = por_rut(p)
-        assert [v.texto for v in valores[rut(ests[2])]] == ["5,6", ""]  # 5,56 → 5,6
+        assert [v.texto for v in valores[rut(ests[2])]] == ["5,56", ""]  # como se ingresó
+        assert [v.texto for v in valores[rut(ests[0])]] == ["6,00", "6,40"]
 
     def test_resultado_sin_redondear_y_notas_de_grupo(self, con, curso):
         curso_id, esquema, ests = curso
         p = pub.armar_publicacion(
             con, curso_id, [clave(esquema, "Entrega 1"), clave(esquema, "Entregas")]
         )
-        assert [v.texto for v in por_rut(p)[rut(ests[0])]] == ["5,5", "5,99"]
+        assert [v.texto for v in por_rut(p)[rut(ests[0])]] == ["5,50", "5,99"]
 
     def test_provisorios_vacios_por_defecto(self, con, curso):
         curso_id, esquema, ests = curso
         p = pub.armar_publicacion(con, curso_id, [clave(esquema, "Solemnes")])
         sin_s2 = por_rut(p)[rut(ests[2])][0]
         assert sin_s2.texto == "" and sin_s2.provisorio and sin_s2.omitido
-        assert por_rut(p)[rut(ests[3])][0].texto == "5,0"  # 4,3 y 5,6 dan 5,0
+        assert por_rut(p)[rut(ests[3])][0].texto == "5,00"  # 4,3 y 5,6 dan 5,0
         assert p.provisorios() == {"Solemnes": 1}
 
     def test_provisorios_si_se_piden(self, con, curso):
@@ -149,7 +150,7 @@ class TestArmar:
             con, curso_id, [clave(esquema, "Solemnes")], incluir_provisorios=True
         )
         valor = por_rut(p)[rut(ests[2])][0]
-        assert valor.texto == "3,3" and valor.provisorio and not valor.omitido  # (5,6+1)/2
+        assert valor.texto == "3,30" and valor.provisorio and not valor.omitido  # (5,6+1)/2
 
     def test_np_eximido_requerida_y_final(self, con, curso):
         curso_id, _, ests = curso
