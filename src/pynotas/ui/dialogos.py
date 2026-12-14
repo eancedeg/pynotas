@@ -51,7 +51,9 @@ class Dialogos(Protocol):
     ) -> Eleccion: ...  # SOLO_LECTURA, TOMAR_CONTROL, CANCELAR
     def recuperar_cambios(self) -> Eleccion: ...  # RECUPERAR, DESCARTAR o CANCELAR
     def guardar_antes(self, accion: str) -> Eleccion: ...  # GUARDAR, DESCARTAR o CANCELAR
-    def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool: ...
+    def confirmar_eliminar_curso(
+        self, titulo: str, resumen: ResumenCurso
+    ) -> str | None: ...  # «excel» (guardarlo antes), «eliminar» o None
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None: ...  # id del curso creado
     def reemplazar_listado(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
     def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
@@ -189,22 +191,22 @@ class DialogosQt:
             ],
         )
 
-    def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool:
-        return (
-            self._preguntar(
-                "Eliminar curso",
-                f"¿Eliminar el curso {titulo}?",
-                [
-                    ("Eliminar", Eleccion.DESCARTAR, Rol.DestructiveRole),
-                    ("Cancelar", Eleccion.CANCELAR, Rol.RejectRole),
-                ],
-                QMessageBox.Icon.Warning,
-                f"Se borrarán {_plural(resumen.estudiantes, 'estudiante', 'estudiantes')} y "
-                f"{_plural(resumen.notas, 'nota', 'notas')}, con sus grupos y su esquema. "
-                "Los demás cursos no se tocan.",
-            )
-            is Eleccion.DESCARTAR
+    def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> str | None:
+        eleccion = self._preguntar(
+            "Eliminar curso",
+            f"¿Eliminar el curso {titulo}?",
+            [
+                ("Guardar Excel y eliminar…", Eleccion.GUARDAR, Rol.AcceptRole),
+                ("Eliminar sin Excel", Eleccion.DESCARTAR, Rol.DestructiveRole),
+                ("Cancelar", Eleccion.CANCELAR, Rol.RejectRole),
+            ],
+            QMessageBox.Icon.Warning,
+            f"Se borrarán {_plural(resumen.estudiantes, 'estudiante', 'estudiantes')} y "
+            f"{_plural(resumen.notas, 'nota', 'notas')}, con sus grupos y su esquema. "
+            "Los demás cursos no se tocan.\n\n"
+            "Antes puedes guardar un Excel con todas sus pestañas, como respaldo.",
         )
+        return {Eleccion.GUARDAR: "excel", Eleccion.DESCARTAR: "eliminar"}.get(eleccion)
 
     def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool:
         from pynotas.ui.dialogo_nuevo_curso import DialogoDatosCurso

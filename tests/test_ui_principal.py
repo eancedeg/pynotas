@@ -256,6 +256,36 @@ class TestVentana:
         assert cursos.listar_cursos(ventana.con) == []
         assert ventana.derecha.currentWidget() is ventana.sin_cursos
 
+    def test_guardar_excel_y_eliminar(self, abrir_ventana, tmp_path):
+        dialogos = DialogosFalsos(
+            confirmar_eliminar_curso="excel", elegir_ruta_para_guardar=tmp_path / "curso"
+        )
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        ventana.refrescar()
+        ventana.accion_eliminar.trigger()
+        assert (tmp_path / "curso.xlsx").exists()
+        assert dialogos.ruta_inicial.name == "Curso-NRC1001-2026-2.xlsx"
+        assert cursos.listar_cursos(ventana.con) == []
+
+    def test_sin_elegir_donde_guardar_el_excel_no_se_elimina(self, abrir_ventana):
+        dialogos = DialogosFalsos(confirmar_eliminar_curso="excel", elegir_ruta_para_guardar=None)
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        ventana.refrescar()
+        ventana.accion_eliminar.trigger()
+        assert len(cursos.listar_cursos(ventana.con)) == 1
+
+    def test_guardar_excel_desde_el_menu(self, abrir_ventana, tmp_path):
+        dialogos = DialogosFalsos(elegir_ruta_para_guardar=tmp_path / "x.xlsx")
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        ventana.refrescar()
+        assert ventana.accion_excel.isEnabled()
+        ventana.accion_excel.trigger()
+        assert (tmp_path / "x.xlsx").exists()
+        assert "Excel del curso guardado" in ventana.statusBar().currentMessage()
+
 
 class TestCerrar:
     def test_sin_cambios_cierra_sin_preguntar(self, abrir_ventana):

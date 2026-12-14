@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from pynotas.config import Configuracion, ErrorAlMover, YaExisteBase
 from pynotas.db.repos import cursos
+from pynotas.exportacion import excel_curso
 from pynotas.respaldo import CONSERVAR, RespaldoFallido, respaldar
 from pynotas.servicios import cursos as servicio
 from pynotas.sesion import BloqueoPerdido, CambiadaExternamente, Sesion, leer_bloqueo
@@ -146,7 +147,11 @@ class VentanaPrincipal(QMainWindow):
         self.accion_editar.triggered.connect(self.editar_curso)
         self.accion_eliminar = QAction("&Eliminar curso…", self)
         self.accion_eliminar.triggered.connect(self.eliminar_curso)
+        self.accion_excel = QAction("Guardar &Excel del curso…", self)
+        self.accion_excel.setToolTip("Todas las pestañas del curso en un Excel, como respaldo")
+        self.accion_excel.triggered.connect(lambda: self.guardar_excel_curso())
         menu_curso.addAction(self.accion_editar)
+        menu_curso.addAction(self.accion_excel)
         menu_curso.addSeparator()
         menu_curso.addAction(self.accion_eliminar)
 
@@ -188,6 +193,7 @@ class VentanaPrincipal(QMainWindow):
         hay_curso = self.barra.curso_actual() is not None
         self.accion_eliminar.setEnabled(not solo_lectura and hay_curso)
         self.accion_editar.setEnabled(not solo_lectura and hay_curso)
+        self.accion_excel.setEnabled(hay_curso)
 
     def _al_cambiar_pestana(self, _indice: int) -> None:
         curso_id = self.barra.curso_actual()
@@ -227,6 +233,7 @@ class VentanaPrincipal(QMainWindow):
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
         self.accion_editar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
+        self.accion_excel.setEnabled(curso_id is not None)
 
     # --- guardar ---
 
@@ -343,10 +350,32 @@ class VentanaPrincipal(QMainWindow):
             return
         curso = cursos.obtener_curso(self.con, curso_id)
         resumen = cursos.resumen_para_eliminar(self.con, curso_id)
-        if not self.dialogos.confirmar_eliminar_curso(curso.titulo, resumen):
+        respuesta = self.dialogos.confirmar_eliminar_curso(curso.titulo, resumen)
+        if not respuesta:
             return
+        if respuesta == "excel" and self.guardar_excel_curso(curso_id) is None:
+            return  # sin el Excel, no se elimina
         servicio.eliminar_curso(self.con, curso_id)
         self.refrescar(seleccionar=-1)
+
+    def guardar_excel_curso(self, curso_id: int | None = None) -> Path | None:
+        """Pide dónde guardar el Excel del curso y lo escribe. Devuelve la ruta o None."""
+        curso_id = curso_id if curso_id is not None else self.barra.curso_actual()
+        if curso_id is None:
+            return None
+        inicial = Path.home() / excel_curso.nombre_sugerido(self.con, curso_id)
+        ruta = self.dialogos.elegir_ruta_para_guardar(
+            "Guardar Excel del curso", inicial, "Excel (*.xlsx)"
+        )
+        if ruta is None:
+            return None
+        try:
+            destino = excel_curso.guardar_excel_curso(self.con, curso_id, ruta)
+        except OSError as error:
+            self.dialogos.error("No se guardó el Excel", str(error))
+            return None
+        self.statusBar().showMessage(f"Excel del curso guardado en {destino}", 10000)
+        return destino
 
     # --- carpeta de datos ---
 
