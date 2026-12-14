@@ -1,0 +1,215 @@
+"""Publicar notas: tabla anónima (RUT + columnas elegidas), desordenada, solo activos.
+
+Las columnas se eligen libremente: cualquier nota o resultado del árbol del
+esquema y, fuera del árbol, NP, Eximido, Nota requerida y Nota final. Cada
+publicación sale en un orden distinto (``random.SystemRandom``), así que
+comparando dos listados no se pueden deducir identidades.
+
+Un resultado calculado con notas faltantes (que cuentan como 1,0) es
+provisorio: por defecto se publica vacío, para no entregar un valor supuesto.
+"""
+
+import random
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+
+from pynotas.db.repos import cursos
+from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.esquema import Esquema, Nodo
+from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
+from pynotas.dominio.rut import formatear as formatear_rut
+from pynotas.servicios.notas import FilaCurso, Fuente, calcular_curso
+
+# Columnas fuera del árbol: su clave no se confunde con las de los nodos («e12»).
+NP, EXIMIDO, REQUERIDA, FINAL = "np", "eximido", "requerida", "final"
+TITULOS_ESPECIALES = {
+    NP: "NP",
+    EXIMIDO: "Eximido",
+    REQUERIDA: "Nota requerida",
+    FINAL: "Nota final",
+}
+
+
+class SinColumnas(ValueError):
+    pass
+
+
+class EsquemaSinCalcular(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Columna:
+    clave: str
+    titulo: str
+    nodo: Nodo | None = None  # None: columna fuera del árbol
+
+    @property
+    def es_hoja(self) -> bool:
+        return self.nodo is not None and self.nodo.es_hoja
+
+
+def _examen(reglas: list[Regla]) -> str | None:
+    for r in reglas:
+        if isinstance(r, Eximicion | NotaRequerida) and r.activa:
+            return r.examen
+    return None
+
+
+def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
+    """Las columnas publicables: el árbol (cada resultado tras sus notas) y las especiales.
+
+    La raíz no va: su valor es la «Nota final» (que considera la eximición).
+    """
+    columnas = []
+    nombres = [n.nombre for n in esquema.nodos()]
+
+    def visitar(nodo: Nodo, padre: Nodo | None) -> None:
+        for hijo in nodo.hijos:  # cada resultado después de sus notas, como en la planilla
+            visitar(hijo, nodo)
+        if padre is not None:
+            titulo = nodo.nombre
+            if nombres.count(nodo.nombre) > 1:  # «Informe» en cada laboratorio
+                titulo = f"{padre.nombre} · {nodo.nombre}"
+            columnas.append(Columna(nodo.clave, titulo, nodo))
+
+    visitar(esquema.raiz, None)
+    activas = {type(r) for r in reglas if r.activa}
+    if _examen(reglas) is not None:
+        columnas.append(Columna(NP, TITULOS_ESPECIALES[NP]))
+        if Eximicion in activas:
+            columnas.append(Columna(EXIMIDO, TITULOS_ESPECIALES[EXIMIDO]))
+        if NotaRequerida in activas:
+            columnas.append(Columna(REQUERIDA, TITULOS_ESPECIALES[REQUERIDA]))
+    columnas.append(Columna(FINAL, TITULOS_ESPECIALES[FINAL]))
+    return columnas
+
+
+@dataclass(frozen=True)
+class Valor:
+    texto: str
+    provisorio: bool = False  # calculado con notas faltantes (1,0)
+    omitido: bool = False  # provisorio que se publica vacío
+
+
+@dataclass(frozen=True)
+class FilaPublicada:
+    rut: str  # formateado: 12.345.678-5
+    valores: list[Valor]
+
+
+@dataclass
+class Publicacion:
+    titulo: str  # «Electricidad (NRC 1001)»
+    semestre: str
+    columnas: list[Columna]
+    filas: list[FilaPublicada]
+    incluir_provisorios: bool
+    fecha: date = field(default_factory=date.today)
+
+    @property
+    def subtitulo(self) -> str:
+        evaluaciones = ", ".join(c.titulo for c in self.columnas)
+        return f"Semestre {self.semestre} · {evaluaciones} · {self.fecha:%d-%m-%Y}"
+
+    @property
+    def encabezados(self) -> list[str]:
+        return ["RUT", *(c.titulo for c in self.columnas)]
+
+    def provisorios(self) -> dict[str, int]:
+        """Por columna, cuántas celdas son provisorias (las marca la vista previa)."""
+        cuenta = {}
+        for i, c in enumerate(self.columnas):
+            n = sum(f.valores[i].provisorio for f in self.filas)
+            if n:
+                cuenta[c.titulo] = n
+        return cuenta
+
+    def textos(self) -> list[list[str]]:
+        """Filas como texto: RUT y valores (lo que se publica)."""
+        return [[f.rut, *(v.texto for v in f.valores)] for f in self.filas]
+
+
+def texto_nota(valor: Decimal) -> str:
+    """Nota a 1 decimal con coma (como se calcula: 5,56 → 5,6)."""
+    return formatear(redondear(valor, 1))
+
+
+def texto_resultado(valor: Decimal) -> str:
+    """Resultado con coma; uno sin redondear (Entregas 5,99) lleva hasta 2 decimales."""
+    if -valor.as_tuple().exponent > 2:
+        return formatear(valor, 2)
+    return formatear(valor)
+
+
+def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:
+    r = fila.resultado
+
+    def calculado(texto: str, faltantes) -> Valor:
+        if faltantes and not incluir:
+            return Valor("", provisorio=True, omitido=True)
+        return Valor(texto, provisorio=bool(faltantes))
+
+    if col.nodo is not None:
+        if col.es_hoja:
+            celda = fila.celdas[col.clave]
+            ignorado = r.eximido and col.clave == examen
+            if celda.valor is None or celda.fuente is Fuente.SIN_GRUPO or ignorado:
+                return Valor("")
+            return Valor(texto_nota(celda.valor))
+        res = r.calculo[col.clave]
+        return calculado(texto_resultado(res.valor), res.faltantes)
+
+    faltantes_np = tuple(
+        f for h in r.calculo.esquema.raiz.hijos if h.clave != examen
+        for f in r.calculo[h.clave].faltantes
+    )  # fmt: skip
+    if col.clave == NP:
+        return calculado(texto_resultado(r.np), faltantes_np)
+    if col.clave == EXIMIDO:
+        return calculado("Sí" if r.eximido else "No", faltantes_np)
+    if col.clave == REQUERIDA:
+        q = r.requerida
+        if r.eximido:
+            return calculado("Eximido", faltantes_np)
+        if q is None:
+            return Valor("")
+        return calculado("Imposible" if q.imposible else formatear(q.valor), q.faltantes)
+    return calculado(texto_resultado(r.final), r.faltantes)  # FINAL
+
+
+def armar_publicacion(
+    con: sqlite3.Connection,
+    curso_id: int,
+    claves: list[str],
+    *,
+    incluir_provisorios: bool = False,
+    azar: random.Random | None = None,
+    fecha: date | None = None,
+) -> Publicacion:
+    """Tabla anónima con las columnas pedidas (en el orden del árbol), desordenada."""
+    calculo = calcular_curso(con, curso_id)  # solo activos
+    if calculo.error:
+        raise EsquemaSinCalcular(calculo.error)
+    elegibles = columnas_elegibles(calculo.esquema, calculo.reglas)
+    pedidas = set(claves)
+    columnas = [c for c in elegibles if c.clave in pedidas]
+    if not columnas:
+        raise SinColumnas("Elige al menos una evaluación para publicar")
+    examen = _examen(calculo.reglas)
+    filas = [
+        FilaPublicada(
+            formatear_rut(f.estudiante.rut),
+            [_valor(f, c, examen, incluir_provisorios) for c in columnas],
+        )
+        for f in calculo.filas
+        if f.estudiante.activo
+    ]
+    (azar or random.SystemRandom()).shuffle(filas)
+    curso = cursos.obtener_curso(con, curso_id)
+    return Publicacion(
+        curso.titulo, curso.semestre, columnas, filas, incluir_provisorios,
+        fecha or date.today(),
+    )  # fmt: skip
