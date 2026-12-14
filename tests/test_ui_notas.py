@@ -122,7 +122,7 @@ class TestIngresar:
         assert pestana.modelo.setData(indice(pestana, 0, "Solemne 1"), "4,3")
         assert pestana.modelo.setData(indice(pestana, 0, "Solemne 2"), "5.6")
         assert str(nota_de(con, est.id, curso[1], "Solemne 1")) == "4.3"
-        assert texto(pestana, 0, "Solemne 2") == "5,6"
+        assert texto(pestana, 0, "Solemne 2") == "5,60"
         assert texto(pestana, 0, "Solemnes") == "5,0"  # regresión: 4,3 y 5,6 dan 5,0
 
     def test_se_muestra_como_se_ingreso(self, pestana):
@@ -185,14 +185,14 @@ class TestTeclado:
         qtbot.keyClick(editor, Qt.Key.Key_Return)
         qtbot.waitUntil(lambda: pestana.tabla.currentIndex().row() == 1, timeout=1000)
         qtbot.wait(50)  # y no baja dos veces
-        assert texto(pestana, 0, "Solemne 1") == "5,5"
+        assert texto(pestana, 0, "Solemne 1") == "5,50"
         assert pestana.tabla.currentIndex().row() == 1
 
     def test_pegar_un_bloque(self, con, curso, pestana):
         pestana.tabla.setCurrentIndex(indice(pestana, 0, "Solemne 1"))
         pestana.pegar("4,3\t5,6\n6.0\t5,0\r\n")
-        assert [texto(pestana, f, "Solemne 2") for f in (0, 1)] == ["5,6", "5,0"]
-        assert texto(pestana, 1, "Solemne 1") == "6,0"
+        assert [texto(pestana, f, "Solemne 2") for f in (0, 1)] == ["5,60", "5,00"]
+        assert texto(pestana, 1, "Solemne 1") == "6,00"
         assert "Se pegaron 4 notas" in pestana.estado.text()
 
     def test_pegar_mas_filas_que_estudiantes_no_pega(self, pestana):
@@ -206,7 +206,7 @@ class TestTeclado:
     def test_pegar_omite_resultados(self, pestana):
         pestana.tabla.setCurrentIndex(indice(pestana, 0, "Recuperativa"))
         pestana.pegar("4,0\t9,9")  # el 9,9 caería en la columna Solemnes
-        assert texto(pestana, 0, "Recuperativa") == "4,0"
+        assert texto(pestana, 0, "Recuperativa") == "4,00"
         assert "1 celdas omitidas" in pestana.estado.text()
 
     def test_pegar_con_error_no_guarda_nada(self, pestana):
@@ -222,7 +222,7 @@ class TestTeclado:
         for f in range(3):
             modelo_sel.select(indice(pestana, f, "Solemne 2"), modelo_sel.SelectionFlag.Select)
         pestana.pegar("4,0")
-        assert [texto(pestana, f, "Solemne 2") for f in range(4)] == ["4,0", "4,0", "4,0", ""]
+        assert [texto(pestana, f, "Solemne 2") for f in range(4)] == ["4,00", "4,00", "4,00", ""]
 
     def test_copiar(self, pestana):
         pestana.modelo.setData(indice(pestana, 0, "Solemne 1"), "4,3")
@@ -230,7 +230,7 @@ class TestTeclado:
         sel.select(indice(pestana, 0, "Solemne 1"), sel.SelectionFlag.ClearAndSelect)
         sel.select(indice(pestana, 0, "Solemne 2"), sel.SelectionFlag.Select)
         pestana.tabla.copiar()
-        assert QGuiApplication.clipboard().text() == "4,3\t"
+        assert QGuiApplication.clipboard().text() == "4,30\t"
 
 
 class TestGrupalesYRetirados:
@@ -244,7 +244,7 @@ class TestGrupalesYRetirados:
         pestana.cargar(con, curso_id, False)
         pestana.elegir_rama(clave(esquema, "Entregas"))
         m = pestana.modelo
-        assert texto(pestana, 0, "Entrega 1") == "5,5"
+        assert texto(pestana, 0, "Entrega 1") == "5,50"
         assert m.data(indice(pestana, 0, "Entrega 1"), Qt.ItemDataRole.ToolTipRole) == (
             "Nota del Grupo 1"
         )
@@ -324,8 +324,8 @@ class TestPegarPorRut:
         ajeno = "20001507K"  # no está en el curso (fila oculta en la planilla)
         pestana.tabla.setCurrentIndex(indice(pestana, 1, "Solemne 1"))  # cualquier fila
         pestana.pegar(f"{r3}\t6,0\t5,0\n{ajeno}\t1,0\t1,0\n\n{int(r0[:-1])}{r0[-1]}\t4,3\t5,6\n")
-        assert texto(pestana, 0, "Solemne 1") == "4,3"
-        assert texto(pestana, 0, "Solemne 2") == "5,6"
+        assert texto(pestana, 0, "Solemne 1") == "4,30"
+        assert texto(pestana, 0, "Solemne 2") == "5,60"
         assert texto(pestana, 3, "Solemne 1") == "6,0"
         assert texto(pestana, 1, "Solemne 1") == ""  # no venía en el bloque
         estado = pestana.estado.text()
@@ -338,7 +338,7 @@ class TestPegarPorRut:
         r1 = self.rut(pestana, 1)
         pestana.tabla.setCurrentIndex(indice(pestana, 0, "Solemne 2"))
         pestana.pegar(f"{formatear_rut(r1)}\t3,9")
-        assert texto(pestana, 1, "Solemne 2") == "3,9"
+        assert texto(pestana, 1, "Solemne 2") == "3,90"
 
     def test_hay_que_estar_en_una_columna_de_notas(self, pestana):
         pestana.tabla.setCurrentIndex(pestana.modelo.index(0, 1))  # Apellidos
@@ -396,7 +396,12 @@ class TestNotasPorGrupo:
         avisos = []
         pestana.modificado.connect(lambda: avisos.append(1))
         assert pestana.modelo_grupos.setData(indice_grupo(pestana, 0, "Entrega 1"), "5,5")
-        assert [texto(pestana, f, "Entrega 1") for f in range(4)] == ["5,5", "5,5", "", "sin grupo"]
+        assert [texto(pestana, f, "Entrega 1") for f in range(4)] == [
+            "5,50",
+            "5,50",
+            "",
+            "sin grupo",
+        ]
         assert avisos == [1]
 
     def test_excepcion_y_volver_al_grupo(self, con, curso, pestana, con_grupos):
@@ -404,8 +409,8 @@ class TestNotasPorGrupo:
         m = pestana.modelo
         i = indice(pestana, 1, "Entrega 1")
         assert m.setData(i, "6,5")
-        assert texto(pestana, 1, "Entrega 1") == "6,5"
-        assert texto(pestana, 0, "Entrega 1") == "5,5"  # el resto del grupo, igual
+        assert texto(pestana, 1, "Entrega 1") == "6,50"
+        assert texto(pestana, 0, "Entrega 1") == "5,50"  # el resto del grupo, igual
         assert m.data(i, Qt.ItemDataRole.DecorationRole) is not None  # ✎
         assert "reemplaza a la del Grupo 1" in m.data(i, Qt.ItemDataRole.ToolTipRole)
         assert "nota individual" in pestana.estado.text()
@@ -426,7 +431,7 @@ class TestNotasPorGrupo:
         sel.select(i, sel.SelectionFlag.ClearAndSelect)
         sel.select(otra, sel.SelectionFlag.Select)
         pestana.borrar_seleccion()
-        assert [texto(pestana, f, "Entrega 1") for f in (0, 1)] == ["5,5", "5,5"]
+        assert [texto(pestana, f, "Entrega 1") for f in (0, 1)] == ["5,50", "5,50"]
 
     def test_pegar_en_columna_grupal_de_estudiantes_se_omite(self, pestana, con_grupos):
         pestana.tabla.setCurrentIndex(indice(pestana, 0, "Entrega 1"))
@@ -437,7 +442,7 @@ class TestNotasPorGrupo:
     def test_pegar_en_la_tabla_de_grupos(self, pestana, con_grupos):
         pestana.tabla_grupos.setCurrentIndex(indice_grupo(pestana, 0, "Entrega 1"))
         pestana.pegar_grupos("5,0\t6,0\n4,0\t3,5\n")
-        assert [texto(pestana, f, "Entrega 2") for f in range(3)] == ["6,0", "6,0", "3,5"]
+        assert [texto(pestana, f, "Entrega 2") for f in range(3)] == ["6,00", "6,00", "3,50"]
         assert "Se pegaron 4 notas de grupo" in pestana.estado.text()
 
     def test_pegar_en_grupos_valida_todo(self, pestana, con_grupos):

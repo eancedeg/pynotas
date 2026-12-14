@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 
 from pynotas.db.repos import cursos
-from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.decimales import formatear, texto_resultado
 from pynotas.dominio.esquema import Esquema, Nodo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
 from pynotas.dominio.rut import formatear as formatear_rut
@@ -140,14 +140,6 @@ def texto_nota(valor: Decimal) -> str:
 def texto_examen(valor: Decimal) -> str:
     """El examen, con un decimal: así entra a la nota final (4,98 → «5,0»)."""
     return formatear(valor, 1)
-
-
-def texto_resultado(valor: Decimal) -> str:
-    """Promedios con un decimal (Solemnes «5,0», NP, nota final); uno que no se
-    redondea (Entregas 5,99) va con dos, para no mostrar un valor distinto."""
-    if redondear(valor, 1) == valor:
-        return formatear(valor, 1)
-    return formatear(valor, 2)
 
 
 def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:

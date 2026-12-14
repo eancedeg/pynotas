@@ -76,6 +76,26 @@ def formatear(valor: Decimal, decimales: int | None = None) -> str:
     return a_texto_db(valor).replace(".", ",")
 
 
+def texto_ingresada(valor: Decimal) -> str:
+    """Nota ingresada, con al menos dos decimales: 7 → «7,00»; 5,5 → «5,50»; 5,56 → «5,56».
+
+    Nunca oculta decimales escritos de más (5,567 se ve como se ingresó).
+    """
+    _exigir_decimal(valor)
+    if -valor.as_tuple().exponent < 2:
+        return formatear(valor, 2)
+    return formatear(valor)
+
+
+def texto_resultado(valor: Decimal) -> str:
+    """Resultado calculado: un decimal (Solemnes «5,0», NP, nota final); uno que el
+    esquema no redondea (Entregas 5,99) va con dos, para no mostrar un valor distinto."""
+    _exigir_decimal(valor)
+    if redondear(valor, 1) == valor:
+        return formatear(valor, 1)
+    return formatear(valor, 2)
+
+
 def validar_nota(valor: Decimal) -> Decimal:
     """Devuelve la nota si está entre 1,0 y 7,0; si no, lanza NotaFueraDeRango."""
     _exigir_decimal(valor)

@@ -129,7 +129,7 @@ class ModeloResumen(QAbstractTableModel):
             return "No", None, (), "No se exime: " + "; ".join(r.no_se_exime_por), None
         if col.tipo == "examen":
             celda = fila.celdas[col.nodo.clave]
-            texto = "" if celda.valor is None else formatear(celda.valor)
+            texto = "" if celda.valor is None else formatear(celda.valor, 1)  # como cuenta
             if r.eximido:
                 ayuda = "No se considera: está eximido" if texto else None
                 return texto, None, (), ayuda, None

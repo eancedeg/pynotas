@@ -13,7 +13,7 @@ from decimal import Decimal
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPixmap
 
-from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.decimales import formatear, redondear, texto_ingresada, texto_resultado
 from pynotas.dominio.esquema import Esquema, Modo, Nodo
 from pynotas.dominio.motor import Ausencia, Faltante, Resultado
 from pynotas.servicios.notas import CalculoCurso, Celda, FilaCurso, Fuente
@@ -100,10 +100,8 @@ def _subarbol(nodo: Nodo) -> list[Nodo]:
 
 
 def mostrar(valor: Decimal) -> str:
-    """Con coma; los resultados sin redondear se muestran con 2 decimales como máximo."""
-    if -valor.as_tuple().exponent > 2:
-        return formatear(valor, 2)
-    return formatear(valor)
+    """Un resultado calculado: un decimal, o dos si el esquema no lo redondea."""
+    return texto_resultado(valor)
 
 
 def describir_faltantes(faltantes: tuple[Faltante, ...]) -> str:
@@ -286,7 +284,7 @@ class ModeloNotas(QAbstractTableModel):
 
     def _hoja(self, fila: FilaCurso, col: Columna, rol):
         celda: Celda = fila.celdas[col.nodo.clave]
-        texto = "" if celda.valor is None else formatear(celda.valor)
+        texto = "" if celda.valor is None else texto_ingresada(celda.valor)
         if rol == Qt.ItemDataRole.DisplayRole:
             if celda.fuente is Fuente.SIN_GRUPO:
                 return "sin grupo"

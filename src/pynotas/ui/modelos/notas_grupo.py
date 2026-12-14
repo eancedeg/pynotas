@@ -6,7 +6,7 @@ from decimal import Decimal
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QBrush
 
-from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.decimales import redondear, texto_ingresada
 from pynotas.dominio.esquema import Nodo
 from pynotas.servicios.notas import FilaGrupo
 from pynotas.ui.modelos.notas import COLOR_APROBADO, COLOR_REPROBADO
@@ -98,7 +98,7 @@ class ModeloNotasGrupo(QAbstractTableModel):
             if c == 1:
                 return str(len(fila.integrantes))
             valor = self._valor(fila, c)
-            return "" if valor is None else formatear(valor)
+            return "" if valor is None else texto_ingresada(valor)
         if rol == Qt.ItemDataRole.TextAlignmentRole and c >= 1:
             return Qt.AlignmentFlag.AlignCenter
         if rol == Qt.ItemDataRole.ToolTipRole and c < len(FIJAS_GRUPO):

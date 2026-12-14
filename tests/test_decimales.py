@@ -128,3 +128,20 @@ class TestNotas:
 
     def test_no_redondea_al_leer(self):
         assert leer_nota("5,56") == D("5.56")
+
+
+class TestTextos:
+    def test_nota_ingresada_con_al_menos_dos_decimales(self):
+        from pynotas.dominio.decimales import texto_ingresada
+
+        assert texto_ingresada(Decimal("7")) == "7,00"
+        assert texto_ingresada(Decimal("5.5")) == "5,50"
+        assert texto_ingresada(Decimal("5.56")) == "5,56"
+        assert texto_ingresada(Decimal("5.567")) == "5,567"  # no oculta lo escrito
+
+    def test_resultado_con_un_decimal_o_dos_si_no_se_redondea(self):
+        from pynotas.dominio.decimales import texto_resultado
+
+        assert texto_resultado(Decimal("5.0")) == "5,0"
+        assert texto_resultado(Decimal("6")) == "6,0"
+        assert texto_resultado(Decimal("5.99")) == "5,99"
