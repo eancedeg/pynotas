@@ -16,7 +16,6 @@ from PyQt6.QtWidgets import (
     QSplitter,
     QTableWidget,
     QTableWidgetItem,
-    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -128,9 +127,8 @@ class PestanaPublicar(QWidget):
             "Copia la tabla: pégala en el editor del anuncio (o en «Código fuente»)"
         )
         self.boton_copiar.clicked.connect(self.copiar)
-        self.boton_guardar = QToolButton()
-        self.boton_guardar.setText("Guardar…")
-        self.boton_guardar.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        # QPushButton con menú: deja espacio para la flecha (QToolButton la encima al texto).
+        self.boton_guardar = QPushButton("Guardar como")
         menu = QMenu(self.boton_guardar)
         for formato, nombre in salida.FORMATOS.items():
             menu.addAction(nombre, lambda f=formato: self.guardar(f))

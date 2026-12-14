@@ -85,7 +85,7 @@ class TestElegir:
         _, esquema, ests = curso
         p = abrir_pestana()
         p.marcar(clave(esquema, "Solemnes"), clave(esquema, "Solemne 1"))
-        assert encabezados(p) == ["RUT", "Solemne 1", "Solemnes"]
+        assert encabezados(p) == ["RUT", "Solemne 1", "Nota final Solemnes"]
         assert p.tabla.rowCount() == len(ests)
         assert sorted(columna(p, "RUT")) == sorted(formatear_rut(e.rut) for e in ests)
         assert "4,00" in columna(p, "Solemne 1")  # notas ingresadas con dos decimales
@@ -94,7 +94,7 @@ class TestElegir:
     def test_marcar_un_padre_no_marca_a_los_hijos(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
-        assert encabezados(p) == ["RUT", "Solemnes"]
+        assert encabezados(p) == ["RUT", "Nota final Solemnes"]
 
     def test_desmarcar_todo(self, abrir_pestana, curso):
         p = abrir_pestana()
@@ -136,16 +136,16 @@ class TestProvisorios:
     def test_aviso_y_celda_marcada(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
-        assert "Solemnes: 1" in p.aviso.text() and "quedan vacíos" in p.aviso.text()
+        assert "Nota final Solemnes: 1" in p.aviso.text() and "quedan vacíos" in p.aviso.text()
         assert not p.aviso.isHidden()
-        vacias = [t for t in columna(p, "Solemnes") if t == ""]
+        vacias = [t for t in columna(p, "Nota final Solemnes") if t == ""]
         assert len(vacias) == 1
 
     def test_incluirlos(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
         p.incluir.setChecked(True)
-        assert "" not in columna(p, "Solemnes")
+        assert "" not in columna(p, "Nota final Solemnes")
         assert "se publican calculados con 1,0" in p.aviso.text()
 
 

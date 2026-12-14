@@ -7,6 +7,7 @@ Publicar notas a los estudiantes y guardar el Excel completo de un curso. Comple
 - **No hay exportación a un sistema de la universidad.** Las notas se entregan como anuncio en el aula virtual (Chamilo), pegando una tabla HTML que el portal convierte en tabla. La fila «Exportar» del diseño se reemplaza por esta publicación.
 - **Se publica lo que se elija, columna por columna.** En el árbol del esquema se marcan las columnas: cualquier nota (Solemne 1), cualquier resultado (Solemnes, Proyecto) y, fuera del árbol, NP, Eximido, Nota requerida y Nota final. Ejemplos: solo la Solemne 1; la Solemne 2 con el resultado de Solemnes; la NP con la nota requerida.
 - **Anónimo y desordenado:** RUT completo (12.345.678-5) y las columnas elegidas, sin nombres ni correos, en un orden al azar con `random.SystemRandom`, distinto en cada publicación. Solo estudiantes activos.
+- **Títulos:** los resultados se llaman «Nota final Solemnes», «Nota final Laboratorio»…, para no confundirlos con sus notas (Solemne 1, Solemne 2).
 - **Valores:**
   - Por indicación de la universidad, con coma:
     - **Notas ingresadas con dos decimales**, tal como se ingresaron (5,56 → «5,56»; 6 → «6,00»).

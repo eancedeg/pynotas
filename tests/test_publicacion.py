@@ -89,7 +89,7 @@ class TestColumnasElegibles:
     def test_arbol_sin_raiz_y_luego_especiales(self, con):
         _, esquema, reglas = crear(con)
         titulos = [c.titulo for c in pub.columnas_elegibles(esquema, reglas)]
-        assert titulos[:4] == ["Solemne 1", "Solemne 2", "Recuperativa", "Solemnes"]
+        assert titulos[:4] == ["Solemne 1", "Solemne 2", "Recuperativa", "Nota final Solemnes"]
         assert "Nota final" in titulos and titulos.count("Nota final") == 1
         assert titulos[-4:] == ["NP", "Eximido", "Nota requerida", "Nota final"]
 
@@ -118,7 +118,7 @@ class TestArmar:
         p = pub.armar_publicacion(
             con, curso_id, [pub.FINAL, clave(esquema, "Solemnes"), clave(esquema, "Solemne 2")]
         )
-        assert p.encabezados == ["RUT", "Solemne 2", "Solemnes", "Nota final"]
+        assert p.encabezados == ["RUT", "Solemne 2", "Nota final Solemnes", "Nota final"]
 
     def test_notas_con_dos_decimales_y_vacias(self, con, curso):
         curso_id, esquema, ests = curso
@@ -142,7 +142,7 @@ class TestArmar:
         sin_s2 = por_rut(p)[rut(ests[2])][0]
         assert sin_s2.texto == "" and sin_s2.provisorio and sin_s2.omitido
         assert por_rut(p)[rut(ests[3])][0].texto == "5,0"  # 4,3 y 5,6 dan 5,0
-        assert p.provisorios() == {"Solemnes": 1}
+        assert p.provisorios() == {"Nota final Solemnes": 1}
 
     def test_provisorios_si_se_piden(self, con, curso):
         curso_id, esquema, ests = curso

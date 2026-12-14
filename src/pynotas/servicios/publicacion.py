@@ -61,6 +61,8 @@ def _examen(reglas: list[Regla]) -> str | None:
 def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
     """Las columnas publicables: el árbol (cada resultado tras sus notas) y las especiales.
 
+    Los resultados se titulan «Nota final Solemnes», para distinguirlos de sus notas.
+
     La raíz no va: su valor es la «Nota final» (que considera la eximición).
     """
     columnas = []
@@ -73,6 +75,8 @@ def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
             titulo = nodo.nombre
             if nombres.count(nodo.nombre) > 1:  # «Informe» en cada laboratorio
                 titulo = f"{padre.nombre} · {nodo.nombre}"
+            if nodo.hijos:  # un resultado: que no se confunda con sus notas
+                titulo = f"Nota final {titulo}"
             columnas.append(Columna(nodo.clave, titulo, nodo))
 
     visitar(esquema.raiz, None)
