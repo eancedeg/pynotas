@@ -386,9 +386,9 @@ def indice_grupo(p, fila, titulo):
 class TestNotasPorGrupo:
     def test_tabla_de_grupos_solo_con_ramas_grupales(self, pestana, curso, con_grupos):
         assert not pestana.panel_grupos.isHidden()
-        assert titulos_grupos(pestana) == ["Grupo", "Integrantes", "Entrega 1", "Entrega 2"]
+        assert titulos_grupos(pestana) == ["Grupo", "Integr.", "Entrega 1", "Entrega 2"]
         m = pestana.modelo_grupos
-        assert [m.data(m.index(f, 1)) for f in range(2)] == ["Apellido, Apellido", "Apellido"]
+        assert [m.data(m.index(f, 1)) for f in range(2)] == ["2", "1"]
         assert "Apellido 0, Nombre 0" in m.data(m.index(0, 1), Qt.ItemDataRole.ToolTipRole)
         pestana.elegir_rama(clave(curso[1], "Solemnes"))
         assert pestana.panel_grupos.isHidden()
@@ -491,12 +491,3 @@ class TestNotasPorGrupo:
         p.elegir_rama(clave(curso[1], "Proyecto"))
         assert not p.modelo_grupos.es_editable(indice_grupo(p, 0, "Entrega 1"))
         assert not p.modelo.es_editable(indice(p, 0, "Entrega 1"))
-
-
-def test_primer_apellido():
-    from pynotas.ui.modelos.notas_grupo import primer_apellido, resumen_integrantes
-
-    assert primer_apellido("Rojas Pérez") == "Rojas"
-    assert primer_apellido("De la Fuente Soto") == "De la Fuente"
-    assert primer_apellido("Muñoz") == "Muñoz"
-    assert resumen_integrantes([]) == "—"

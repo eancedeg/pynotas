@@ -11,22 +11,7 @@ from pynotas.dominio.esquema import Nodo
 from pynotas.servicios.notas import FilaGrupo
 from pynotas.ui.modelos.notas import COLOR_APROBADO, COLOR_REPROBADO
 
-FIJAS_GRUPO = ("Grupo", "Integrantes")
-_PARTICULAS = {"de", "del", "la", "las", "los", "da", "das", "do", "dos", "van", "von", "y"}
-
-
-def primer_apellido(apellidos: str) -> str:
-    """«Rojas Pérez» → «Rojas»; «De la Fuente Soto» → «De la Fuente»."""
-    palabras = apellidos.split()
-    for i, palabra in enumerate(palabras):
-        if palabra.lower() not in _PARTICULAS:
-            return " ".join(palabras[: i + 1])
-    return apellidos.strip()
-
-
-def resumen_integrantes(integrantes) -> str:
-    """Primer apellido de cada integrante: «Rojas, Soto, Pérez»."""
-    return ", ".join(primer_apellido(e.apellidos) for e in integrantes) or "—"
+FIJAS_GRUPO = ("Grupo", "Integr.")
 
 
 class ModeloNotasGrupo(QAbstractTableModel):
@@ -88,7 +73,7 @@ class ModeloNotasGrupo(QAbstractTableModel):
                 return FIJAS_GRUPO[seccion]
             return self.hojas[seccion - len(FIJAS_GRUPO)].nombre
         if rol == Qt.ItemDataRole.ToolTipRole and seccion == 1:
-            return "Integrantes activos del grupo (primer apellido); el detalle, en cada fila"
+            return "Integrantes activos del grupo"
         return None
 
     def flags(self, indice: QModelIndex) -> Qt.ItemFlag:
@@ -111,10 +96,10 @@ class ModeloNotasGrupo(QAbstractTableModel):
                 g = fila.grupo
                 return str(g.numero) if not g.nombre else f"{g.numero} · {g.nombre}"
             if c == 1:
-                return resumen_integrantes(fila.integrantes)
+                return str(len(fila.integrantes))
             valor = self._valor(fila, c)
             return "" if valor is None else texto_ingresada(valor)
-        if rol == Qt.ItemDataRole.TextAlignmentRole and c >= len(FIJAS_GRUPO):
+        if rol == Qt.ItemDataRole.TextAlignmentRole and c >= 1:
             return Qt.AlignmentFlag.AlignCenter
         if rol == Qt.ItemDataRole.ToolTipRole and c < len(FIJAS_GRUPO):
             nombres = [f"{e.apellidos}, {e.nombres}" for e in fila.integrantes]
