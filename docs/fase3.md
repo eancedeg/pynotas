@@ -50,4 +50,4 @@ src/pynotas/
 | 3 | Pestaña Publicar: árbol con casillas, vista previa, copiar y guardar | pytest-qt |
 | 4 | Registro e historial de publicaciones | pytest + pytest-qt |
 | 5 | Excel del curso con todas las pestañas; ofrecerlo al eliminar el curso | pytest + pytest-qt |
-| ✔ | Publicar una evaluación real en Chamilo y revisar cómo se ve | a mano |
+| ✔ | Publicar una evaluación real en Chamilo y revisar cómo se ve (hecho: se ve bien) | a mano |
