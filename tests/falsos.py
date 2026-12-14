@@ -47,6 +47,10 @@ class DialogosFalsos:
         crear = self._responder("nuevo_curso")
         return None if crear is None else crear(con)
 
+    def elegir_ruta_para_guardar(self, titulo, inicial, filtro):
+        self.ruta_inicial, self.filtro_visto = inicial, filtro
+        return self._responder("elegir_ruta_para_guardar")
+
     def elegir_archivo_guardar_como(self, inicial):
         return self._responder("elegir_archivo_guardar_como")
 
