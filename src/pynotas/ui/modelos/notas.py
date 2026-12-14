@@ -18,7 +18,7 @@ from pynotas.dominio.esquema import Esquema, Modo, Nodo
 from pynotas.dominio.motor import Ausencia, Faltante, Resultado
 from pynotas.servicios.notas import CalculoCurso, Celda, FilaCurso, Fuente
 
-FIJAS = ("N°", "Apellidos", "Nombres")
+FIJAS = ("N°", "Apellidos", "Nombres", "Grupo")
 COLOR_RETIRADO = QColor("#8a8a8a")
 COLOR_RESULTADO = QColor("#eef1f4")
 COLOR_SUPUESTA = QColor("#ffe69c")  # resultado calculado con notas faltantes (1,0)
@@ -253,10 +253,34 @@ class ModeloNotas(QAbstractTableModel):
 
     def _fija(self, fila: FilaCurso, indice: QModelIndex, rol):
         e = fila.estudiante
+        if indice.column() == 3:
+            return self._grupo(fila, rol)
         if rol == Qt.ItemDataRole.DisplayRole:
             return (str(indice.row() + 1), e.apellidos, e.nombres)[indice.column()]
         if rol == Qt.ItemDataRole.ToolTipRole and not e.activo:
             return "Retirado: no aparece al entregar notas"
+        return self._retirado(fila, rol)
+
+    def _grupo(self, fila: FilaCurso, rol):
+        """Número del grupo del estudiante (en las evaluaciones grupales del esquema)."""
+        grupales = [
+            celda for celda in fila.celdas.values()
+            if celda.grupo_id is not None or celda.fuente is Fuente.SIN_GRUPO
+        ]  # fmt: skip
+        if rol == Qt.ItemDataRole.DisplayRole:
+            if not grupales:
+                return ""
+            numeros = []
+            for celda in grupales:
+                n = self.numeros_grupo.get(celda.grupo_id) if celda.grupo_id else None
+                texto = "—" if n is None else str(n)
+                if texto not in numeros:
+                    numeros.append(texto)
+            return " / ".join(numeros)
+        if rol == Qt.ItemDataRole.TextAlignmentRole:
+            return Qt.AlignmentFlag.AlignCenter
+        if rol == Qt.ItemDataRole.ToolTipRole and grupales:
+            return "Grupo del estudiante («—»: sin grupo)"
         return self._retirado(fila, rol)
 
     def fijar_aprobacion(self, aprobacion: Decimal | None) -> None:
