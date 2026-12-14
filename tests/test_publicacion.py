@@ -89,7 +89,7 @@ class TestColumnasElegibles:
     def test_arbol_sin_raiz_y_luego_especiales(self, con):
         _, esquema, reglas = crear(con)
         titulos = [c.titulo for c in pub.columnas_elegibles(esquema, reglas)]
-        assert titulos[:4] == ["Solemne 1", "Solemne 2", "Recuperativa", "Nota final Solemnes"]
+        assert titulos[:4] == ["Solemne 1", "Solemne 2", "Recuperativa", "Nota final Solemne"]
         assert "Nota final" in titulos and titulos.count("Nota final") == 1
         assert titulos[-4:] == ["NP", "Eximido", "Nota requerida", "Nota final"]
 
@@ -118,7 +118,7 @@ class TestArmar:
         p = pub.armar_publicacion(
             con, curso_id, [pub.FINAL, clave(esquema, "Solemnes"), clave(esquema, "Solemne 2")]
         )
-        assert p.encabezados == ["RUT", "Solemne 2", "Nota final Solemnes", "Nota final"]
+        assert p.encabezados == ["RUT", "Solemne 2", "Nota final Solemne", "Nota final"]
 
     def test_notas_con_dos_decimales_y_vacias(self, con, curso):
         curso_id, esquema, ests = curso
@@ -142,7 +142,7 @@ class TestArmar:
         sin_s2 = por_rut(p)[rut(ests[2])][0]
         assert sin_s2.texto == "" and sin_s2.provisorio and sin_s2.omitido
         assert por_rut(p)[rut(ests[3])][0].texto == "5,0"  # 4,3 y 5,6 dan 5,0
-        assert p.provisorios() == {"Nota final Solemnes": 1}
+        assert p.provisorios() == {"Nota final Solemne": 1}
 
     def test_provisorios_si_se_piden(self, con, curso):
         curso_id, esquema, ests = curso
@@ -179,6 +179,22 @@ class TestArmar:
         sn.ingresar_nota(con, ests[0].id, examen, "2,0")
         p = pub.armar_publicacion(con, curso_id, [clave(esquema, "Examen final")])
         assert por_rut(p)[rut(ests[0])][0].texto == ""
+
+    def test_sin_eximidos_y_solo_eximidos(self, con, curso):
+        curso_id, _, ests = curso
+        claves = [pub.REQUERIDA]
+        todos = pub.armar_publicacion(con, curso_id, claves)
+        sin = pub.armar_publicacion(con, curso_id, claves, eximidos=pub.SIN_EXIMIDOS)
+        solo = pub.armar_publicacion(con, curso_id, claves, eximidos=pub.SOLO_EXIMIDOS)
+        assert rut(ests[0]) in por_rut(solo) and rut(ests[0]) not in por_rut(sin)
+        assert len(sin.filas) + len(solo.filas) == len(todos.filas)
+        assert all(v[0].texto == "Eximido" for v in por_rut(solo).values())
+        assert "Estudiantes eximidos" in solo.subtitulo
+        assert "eximidos" not in sin.subtitulo and "eximidos" not in todos.subtitulo
+
+    def test_opcion_de_eximidos_desconocida(self, con, curso):
+        with pytest.raises(ValueError, match="eximidos"):
+            pub.armar_publicacion(con, curso[0], [pub.FINAL], eximidos="algunos")
 
     def test_retirados_no_aparecen(self, con, curso):
         curso_id, esquema, ests = curso
@@ -274,3 +290,20 @@ class TestHistorial:
         )
         (registro,) = pub.historial(con, curso[0])
         assert registro.columnas == [("e1", "e1")]
+
+
+@pytest.mark.parametrize(
+    ("nombre", "esperado"),
+    [
+        ("Solemnes", "Solemne"),
+        ("Entregas", "Entrega"),
+        ("Informes", "Informe"),
+        ("Laboratorio", "Laboratorio"),
+        ("Controles", "Controles"),  # Control-es: no se adivina
+        ("Evaluaciones", "Evaluaciones"),
+        ("Notas de tareas", "Notas de tarea"),
+        ("Gas", "Gas"),
+    ],
+)
+def test_singular(nombre, esperado):
+    assert pub.singular(nombre) == esperado

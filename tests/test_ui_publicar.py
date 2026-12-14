@@ -85,7 +85,7 @@ class TestElegir:
         _, esquema, ests = curso
         p = abrir_pestana()
         p.marcar(clave(esquema, "Solemnes"), clave(esquema, "Solemne 1"))
-        assert encabezados(p) == ["RUT", "Solemne 1", "Nota final Solemnes"]
+        assert encabezados(p) == ["RUT", "Solemne 1", "Nota final Solemne"]
         assert p.tabla.rowCount() == len(ests)
         assert sorted(columna(p, "RUT")) == sorted(formatear_rut(e.rut) for e in ests)
         assert "4,00" in columna(p, "Solemne 1")  # notas ingresadas con dos decimales
@@ -94,7 +94,7 @@ class TestElegir:
     def test_marcar_un_padre_no_marca_a_los_hijos(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
-        assert encabezados(p) == ["RUT", "Nota final Solemnes"]
+        assert encabezados(p) == ["RUT", "Nota final Solemne"]
 
     def test_desmarcar_todo(self, abrir_pestana, curso):
         p = abrir_pestana()
@@ -136,16 +136,16 @@ class TestProvisorios:
     def test_aviso_y_celda_marcada(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
-        assert "Nota final Solemnes: 1" in p.aviso.text() and "quedan vacíos" in p.aviso.text()
+        assert "Nota final Solemne: 1" in p.aviso.text() and "quedan vacíos" in p.aviso.text()
         assert not p.aviso.isHidden()
-        vacias = [t for t in columna(p, "Nota final Solemnes") if t == ""]
+        vacias = [t for t in columna(p, "Nota final Solemne") if t == ""]
         assert len(vacias) == 1
 
     def test_incluirlos(self, abrir_pestana, curso):
         p = abrir_pestana()
         p.marcar(clave(curso[1], "Solemnes"))
         p.incluir.setChecked(True)
-        assert "" not in columna(p, "Nota final Solemnes")
+        assert "" not in columna(p, "Nota final Solemne")
         assert "se publican calculados con 1,0" in p.aviso.text()
 
 
@@ -251,3 +251,28 @@ class TestHistorial:
         p.copiar()
         p.quitar(p.historial.topLevelItem(0))
         assert p.historial.topLevelItemCount() == 1
+
+
+class TestEximidos:
+    def test_filtrar_eximidos(self, abrir_pestana, con, curso):
+        p = abrir_pestana()
+        assert p.eximidos.isEnabled()
+        p.marcar(pub.FINAL)
+        todos = p.tabla.rowCount()
+        p.eximidos.setCurrentIndex(p.eximidos.findData(pub.SOLO_EXIMIDOS))
+        solo = p.tabla.rowCount()
+        p.eximidos.setCurrentIndex(p.eximidos.findData(pub.SIN_EXIMIDOS))
+        sin = p.tabla.rowCount()
+        assert solo + sin == todos
+        assert "sin los eximidos" in p.titulo.text()
+
+    def test_sin_regla_de_eximicion_no_se_elige(self, qtbot, con):
+        curso_id = servicio.crear_curso_con_listado(
+            con, asignatura="X", nrc="9", semestre="2026-2",
+            listado=Listado("l", "W", [FilaListado(2, "123456785", "A", "B")], []),
+        )  # fmt: skip
+        p = PestanaPublicar(DialogosFalsos())
+        qtbot.addWidget(p)
+        p.cargar(con, curso_id)
+        assert not p.eximidos.isEnabled()
+        assert p.eximidos.currentData() == pub.TODOS

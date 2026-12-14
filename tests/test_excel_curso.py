@@ -85,7 +85,7 @@ def test_notas_como_numeros_con_formato(libro):
     h, titulos, filas = hoja(libro, "Notas")
     assert titulos[:6] == ["N°", "Apellidos", "Nombres", "RUT", "Estado", "Grupo"]
     assert titulos[-4:] == ["NP", "Eximido", "Nota requerida", "Nota final"]
-    s1, s2, solemnes = (titulos.index(t) for t in ("Solemne 1", "Solemne 2", "Nota final Solemnes"))
+    s1, s2, solemnes = (titulos.index(t) for t in ("Solemne 1", "Solemne 2", "Nota final Solemne"))
     assert Decimal(str(filas[0][s1])) == Decimal("4.3")  # se guarda como número
     assert h.cell(4, s1 + 1).number_format == "0.00"
     assert Decimal(str(filas[0][solemnes])) == Decimal("5.0")
@@ -100,7 +100,7 @@ def test_notas_como_numeros_con_formato(libro):
 def test_resumen_solo_activos(libro):
     _, titulos, filas = hoja(libro, "Resumen")
     assert titulos[6:] == [
-        "Nota final Solemnes", "Nota final Laboratorio", "Nota final Proyecto",
+        "Nota final Solemne", "Nota final Laboratorio", "Nota final Proyecto",
         "NP", "Eximido", "Examen final", "Nota requerida", "Nota final",
     ]  # fmt: skip
     assert len(filas) == 3

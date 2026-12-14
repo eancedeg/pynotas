@@ -8,6 +8,7 @@ from PyQt6.QtCore import QMimeData, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QGuiApplication
 from PyQt6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -108,6 +109,15 @@ class PestanaPublicar(QWidget):
             "Por defecto, un promedio calculado con notas que faltan se publica vacío"
         )
         self.incluir.toggled.connect(self.actualizar)
+        self.eximidos = QComboBox()
+        for texto, valor in (
+            ("Todos los estudiantes", pub.TODOS),
+            ("Sin los eximidos (p. ej., nota requerida en el examen)", pub.SIN_EXIMIDOS),
+            ("Solo los eximidos", pub.SOLO_EXIMIDOS),
+        ):
+            self.eximidos.addItem(texto, valor)
+        self.eximidos.setToolTip("Solo se puede elegir si el curso tiene regla de eximición")
+        self.eximidos.currentIndexChanged.connect(self._al_cambiar_eximidos)
         self.aviso = QLabel()
         self.aviso.setWordWrap(True)
         self.aviso.setStyleSheet(f"background: {COLOR_SUPUESTA.name()}; padding: 4px;")
@@ -145,7 +155,12 @@ class PestanaPublicar(QWidget):
         capa = QVBoxLayout(derecha)
         capa.setContentsMargins(0, 0, 0, 0)
         capa.addWidget(self.titulo)
-        capa.addWidget(self.incluir)
+        filtros = QHBoxLayout()
+        filtros.addWidget(self.incluir)
+        filtros.addStretch()
+        filtros.addWidget(QLabel("Publicar a:"))
+        filtros.addWidget(self.eximidos)
+        capa.addLayout(filtros)
         capa.addWidget(self.aviso)
         capa.addWidget(self.tabla, 1)
         capa.addLayout(botones)
@@ -213,6 +228,12 @@ class PestanaPublicar(QWidget):
                 otras.addChild(marcable(elegibles[clave].titulo, clave))
         self.arbol.expandAll()
         self._marcar_publicadas()
+        hay_eximicion = pub.EXIMIDO in elegibles
+        if not hay_eximicion:
+            self.eximidos.blockSignals(True)
+            self.eximidos.setCurrentIndex(0)
+            self.eximidos.blockSignals(False)
+        self.eximidos.setEnabled(hay_eximicion)
         self.arbol.blockSignals(False)
 
     def _marcar_publicadas(self) -> None:
@@ -349,12 +370,17 @@ class PestanaPublicar(QWidget):
                     self.con, self.curso_id, claves,
                     incluir_provisorios=self.incluir.isChecked(),
                     azar=_OrdenFijo(self._orden) if self._orden else None,
+                    eximidos=self.eximidos.currentData(),
                 )  # fmt: skip
             except pub.EsquemaSinCalcular as error:
                 self._mostrar_estado(f"No se puede publicar: {error}", error=True)
         if self.publicacion is not None and not self._orden:
             self._orden = [f.rut for f in self.publicacion.filas]
         self._mostrar_tabla()
+
+    def _al_cambiar_eximidos(self, _indice: int) -> None:
+        self._orden = []  # otro conjunto de estudiantes: se sortea de nuevo
+        self.actualizar()
 
     def _mostrar_tabla(self) -> None:
         p = self.publicacion
@@ -370,7 +396,11 @@ class PestanaPublicar(QWidget):
             return
         self.titulo.setText(
             f"<b>{p.titulo}</b><br><span style='color:#555'>{p.subtitulo}</span>"
-            f"<br>{len(p.filas)} estudiantes activos, en orden al azar · sin nombres"
+            f"<br>{len(p.filas)} estudiantes activos"
+            + {pub.SIN_EXIMIDOS: " (sin los eximidos)", pub.SOLO_EXIMIDOS: " eximidos"}.get(
+                p.eximidos, ""
+            )
+            + ", en orden al azar · sin nombres"
         )
         self.tabla.setColumnCount(len(p.encabezados))
         self.tabla.setHorizontalHeaderLabels(p.encabezados)

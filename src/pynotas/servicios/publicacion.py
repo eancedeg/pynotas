@@ -58,10 +58,28 @@ def _examen(reglas: list[Regla]) -> str | None:
     return None
 
 
+_VOCALES = set("aeiouáéíóú")
+
+
+def singular(nombre: str) -> str:
+    """Singular de la última palabra, solo si es seguro: «Solemnes» → «Solemne»,
+    «Entregas» → «Entrega», «Informes» → «Informe». Si el plural pudo ser «-es»
+    sobre una consonante («Controles», «Evaluaciones»), se deja como está."""
+    cabeza, _, palabra = nombre.rpartition(" ")
+    minuscula = palabra.lower()
+    if len(palabra) < 4 or not minuscula.endswith("s") or minuscula.endswith("ss"):
+        return nombre
+    if minuscula[-2] not in _VOCALES:
+        return nombre
+    if minuscula.endswith("es") and minuscula[-3] not in _VOCALES and minuscula[-4] in _VOCALES:
+        return nombre  # Control-es, Evaluación-es: no se adivina
+    return f"{cabeza} {palabra[:-1]}" if cabeza else palabra[:-1]
+
+
 def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
     """Las columnas publicables: el árbol (cada resultado tras sus notas) y las especiales.
 
-    Los resultados se titulan «Nota final Solemnes», para distinguirlos de sus notas.
+    Los resultados se titulan «Nota final Solemne», para distinguirlos de sus notas.
 
     La raíz no va: su valor es la «Nota final» (que considera la eximición).
     """
@@ -76,7 +94,7 @@ def columnas_elegibles(esquema: Esquema, reglas: list[Regla]) -> list[Columna]:
             if nombres.count(nodo.nombre) > 1:  # «Informe» en cada laboratorio
                 titulo = f"{padre.nombre} · {nodo.nombre}"
             if nodo.hijos:  # un resultado: que no se confunda con sus notas
-                titulo = f"Nota final {titulo}"
+                titulo = f"Nota final {singular(titulo)}"
             columnas.append(Columna(nodo.clave, titulo, nodo))
 
     visitar(esquema.raiz, None)
@@ -98,6 +116,10 @@ class Valor:
     omitido: bool = False  # provisorio que se publica vacío
 
 
+# Qué estudiantes entran, según la eximición.
+TODOS, SIN_EXIMIDOS, SOLO_EXIMIDOS = "todos", "sin eximidos", "solo eximidos"
+
+
 @dataclass(frozen=True)
 class FilaPublicada:
     rut: str  # formateado: 12.345.678-5
@@ -112,11 +134,13 @@ class Publicacion:
     filas: list[FilaPublicada]
     incluir_provisorios: bool
     fecha: date = field(default_factory=date.today)
+    eximidos: str = TODOS
 
     @property
     def subtitulo(self) -> str:
         evaluaciones = ", ".join(c.titulo for c in self.columnas)
-        return f"Semestre {self.semestre} · {evaluaciones} · {self.fecha:%d-%m-%Y}"
+        quienes = " · Estudiantes eximidos" if self.eximidos == SOLO_EXIMIDOS else ""
+        return f"Semestre {self.semestre} · {evaluaciones}{quienes} · {self.fecha:%d-%m-%Y}"
 
     @property
     def encabezados(self) -> list[str]:
@@ -186,8 +210,15 @@ def armar_publicacion(
     incluir_provisorios: bool = False,
     azar: random.Random | None = None,
     fecha: date | None = None,
+    eximidos: str = TODOS,
 ) -> Publicacion:
-    """Tabla anónima con las columnas pedidas (en el orden del árbol), desordenada."""
+    """Tabla anónima con las columnas pedidas (en el orden del árbol), desordenada.
+
+    ``eximidos``: TODOS, SIN_EXIMIDOS (p. ej., la nota requerida en el examen) o
+    SOLO_EXIMIDOS (p. ej., para avisarles que se eximieron).
+    """
+    if eximidos not in (TODOS, SIN_EXIMIDOS, SOLO_EXIMIDOS):
+        raise ValueError(f"Opción de eximidos desconocida: {eximidos}")
     calculo = calcular_curso(con, curso_id)  # solo activos
     if calculo.error:
         raise EsquemaSinCalcular(calculo.error)
@@ -204,12 +235,13 @@ def armar_publicacion(
         )
         for f in calculo.filas
         if f.estudiante.activo
+        and (eximidos == TODOS or (f.resultado.eximido == (eximidos == SOLO_EXIMIDOS)))
     ]
     (azar or random.SystemRandom()).shuffle(filas)
     curso = cursos.obtener_curso(con, curso_id)
     return Publicacion(
         curso.titulo, curso.semestre, columnas, filas, incluir_provisorios,
-        fecha or date.today(),
+        fecha or date.today(), eximidos,
     )  # fmt: skip
 
 

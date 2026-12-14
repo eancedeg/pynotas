@@ -6,7 +6,7 @@ Estadísticas del curso: aprobación, distribución y comparación de evaluacion
 
 - **Pestaña Estadísticas**, después de Publicar. Es solo de lectura: no escribe en la base.
 - **Solo estudiantes activos**, como todo lo que se entrega (`estudiantes_activos`). Los retirados no cuentan.
-- **Se elige qué mirar en un árbol**, igual que en Publicar: cualquier nota (Solemne 1), cualquier resultado (Nota final Solemnes) y, fuera del árbol, NP y Nota final. Se elige una a la vez; los títulos son los mismos que en Publicar.
+- **Se elige qué mirar en un árbol**, igual que en Publicar: cualquier nota (Solemne 1), cualquier resultado (Nota final Solemne) y, fuera del árbol, NP y Nota final. Se elige una a la vez; los títulos son los mismos que en Publicar.
 - **Qué se cuenta:**
   - Cada nota, redondeada a 1 decimal, como se usa en el cálculo; se compara con la nota de aprobación del curso.
   - Una nota vacía **no es un reprobado**: va aparte, como «Sin nota», y no entra en los porcentajes ni en el promedio. Los porcentajes de aprobados y reprobados son sobre los que tienen nota; la cantidad sin nota se muestra al lado.
@@ -25,7 +25,7 @@ Estadísticas del curso: aprobación, distribución y comparación de evaluacion
   - **Indicadores:** promedio, mediana, nota mínima y máxima, desviación estándar y cantidad de notas.
   - **Distribución:** histograma por tramos 1,0–1,9 · 2,0–2,9 · 3,0–3,9 · 4,0–4,9 · 5,0–5,9 · 6,0–7,0, con las barras bajo la nota de aprobación en rojo y el resto en verde.
 - Debajo, en pestañas o secciones:
-  - **Comparación:** una tabla con una fila por evaluación y resultado (Solemne 1, Solemne 2, Nota final Solemnes…): cantidad de notas, promedio, % de aprobación, mínima y máxima. Sirve para ver, por ejemplo, si la Solemne 2 fue más difícil que la 1.
+  - **Comparación:** una tabla con una fila por evaluación y resultado (Solemne 1, Solemne 2, Nota final Solemne…): cantidad de notas, promedio, % de aprobación, mínima y máxima. Sirve para ver, por ejemplo, si la Solemne 2 fue más difícil que la 1.
   - **Examen:** cuántos se eximen, cuántos rinden examen, cuántos aprueban sin examen y cuántos necesitan una nota «Imposible» (si el curso tiene reglas de examen).
   - **Por grupo:** promedio de cada grupo en las evaluaciones grupales (proyecto).
 - «Copiar tabla» copia la comparación para pegarla en una planilla o un informe.
