@@ -1,12 +1,15 @@
 """Pruebas de la pestaña Esquema con widgets (datos ficticios, diálogos falsos)."""
 
+from decimal import Decimal
+
 import pytest
 from ejemplos import buscar, quimica, reglas_del_diseno
 from falsos import DialogosFalsos
 
 from pynotas.db.conexion import EN_MEMORIA, abrir
 from pynotas.db.repos.esquemas import cargar_esquema, id_de_clave
-from pynotas.dominio.esquema import Modo, TipoNodo
+from pynotas.db.repos.plantillas import obtener_plantilla
+from pynotas.dominio.esquema import Modo, Redondeo, TipoNodo
 from pynotas.importacion.listado_uft import FilaListado, Listado
 from pynotas.servicios import cursos as servicio
 from pynotas.ui.pestana_esquema import PestanaEsquema
@@ -241,13 +244,33 @@ class TestPlantillasYCopias:
         assert dialogos.opciones_vistas == ["Química", "Introducción a la Electricidad (incluida)"]
         assert "Laboratorio recuperativo" in [n.nombre for n in pestana.editor.esquema.nodos()]
 
-    def test_plantilla_existente_pide_confirmar(self, abrir_pestana):
+    def test_actualizar_una_plantilla_eligiendola_de_la_lista(self, con, abrir_pestana):
         dialogos = DialogosFalsos(pedir_texto="Química", confirmar=[True])
         pestana = abrir_pestana(dialogos, con_quimica=True)
         pestana.boton_guardar_plantilla.click()
+        assert dialogos.sugerencias == []  # todavía no hay plantillas propias
+        assert dialogos.texto_inicial == "Química"  # la asignatura del curso
+        assert "Plantilla «Química» guardada" in pestana.error.text()
+
+        pestana.editor.cambiar_peso(
+            buscar(pestana.editor.esquema, "Examen final").clave, Decimal(25)
+        )
         pestana.boton_guardar_plantilla.click()
-        assert "Ya existe la plantilla «Química»" in dialogos.ultimo_texto
+        assert dialogos.sugerencias == ["Química"]
+        assert dialogos.texto_inicial == "Química"  # preseleccionada para actualizarla
+        assert "¿Actualizar la plantilla «Química»" in dialogos.ultimo_texto
         assert [p.nombre for p in pestana.editor.plantillas()] == ["Química"]
+        plantilla = obtener_plantilla(con, pestana.editor.plantillas()[0].id)
+        assert buscar(plantilla.esquema, "Examen final").peso == 25
+
+    def test_sugerencia_respeta_el_nombre_guardado(self, con, abrir_pestana):
+        dialogos = DialogosFalsos(pedir_texto="QUÍMICA general")
+        pestana = abrir_pestana(dialogos, con_quimica=True)
+        pestana.boton_guardar_plantilla.click()  # otro nombre: no se sugiere
+        dialogos.respuestas["pedir_texto"] = None
+        pestana.boton_guardar_plantilla.click()
+        assert dialogos.sugerencias == ["QUÍMICA general"]
+        assert dialogos.texto_inicial == "Química"
 
     def test_plantillas_incluidas(self, abrir_pestana):
         dialogos = DialogosFalsos(elegir_de_lista=0)
@@ -346,6 +369,8 @@ def test_armar_electricidad_desde_cero(con, curso, abrir_pestana):
     tipo(TipoNodo.PONDERACION)
     p.modo.setCurrentIndex(p.modo.findData(Modo.GRUPAL))
     p.modo.activated.emit(p.modo.currentIndex())
+    p.redondeo.setCurrentIndex(p.redondeo.findData(Redondeo.NUNCA))  # como la planilla
+    p.redondeo.activated.emit(p.redondeo.currentIndex())
     nueva(p.boton_nota, "Entrega 1", "30")
     nueva(p.boton_nota, "Entrega 2")  # el peso sugerido ya es 70
     elegir(p, "Proyecto")
@@ -380,7 +405,9 @@ def test_proyecto_grupal_por_error(abrir_pestana):
     modo("Proyecto", Modo.GRUPAL)
     elegir(p, "Presentación")
     assert not p.modo.isEnabled()
-    assert "dentro de «Proyecto», que es grupal" in p.nota_modo.text()
+    assert p.nota_modo.text() == "ⓘ Grupal por «Proyecto»"  # corto; el detalle, al pasar el mouse
+    assert "dentro de «Proyecto», que es grupal" in p.nota_modo.toolTip()
+    assert p.modo.toolTip() == p.nota_modo.toolTip()
     assert not p.nota_modo.isHidden()
 
     modo("Proyecto", Modo.INDIVIDUAL)  # sus hijos conservan su modo

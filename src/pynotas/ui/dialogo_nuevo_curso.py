@@ -30,6 +30,19 @@ def _plural(n: int, singular: str, plural: str) -> str:
     return f"{n} {singular if n == 1 else plural}"
 
 
+def resumen_de_listado(listado: Listado) -> str:
+    validas, errores = len(listado.validas), len(listado.con_error)
+    if not validas:
+        return "El listado no tiene ningún estudiante que se pueda importar."
+    texto = f"{_plural(validas, 'estudiante', 'estudiantes')} para importar"
+    if errores:
+        texto += (
+            f" · {_plural(errores, 'fila con error', 'filas con error')} (en rojo), "
+            "que no se importan"
+        )
+    return texto
+
+
 class DialogoNuevoCurso(QDialog):
     def __init__(self, con: sqlite3.Connection, parent=None, *, hoy: date | None = None):
         super().__init__(parent)
@@ -122,16 +135,7 @@ class DialogoNuevoCurso(QDialog):
 
         self._mostrar_error(None)
         self.modelo.cargar(self.listado)
-        validas, errores = len(self.listado.validas), len(self.listado.con_error)
-        texto = f"{_plural(validas, 'estudiante', 'estudiantes')} para importar"
-        if errores:
-            texto += (
-                f" · {_plural(errores, 'fila con error', 'filas con error')} (en rojo), "
-                "que no se importan"
-            )
-        if not validas:
-            texto = "El listado no tiene ningún estudiante que se pueda importar."
-        self.resumen.setText(texto)
+        self.resumen.setText(resumen_de_listado(self.listado))
         self._actualizar()
 
     # --- crear ---
@@ -166,4 +170,76 @@ class DialogoNuevoCurso(QDialog):
         except (NrcRepetido, ValueError) as error:
             self._mostrar_error(str(error))
             return
+        self.accept()
+
+
+class DialogoDatosCurso(QDialog):
+    """Corrige NRC, nombre y semestre de un curso ya creado (sin tocar a sus estudiantes)."""
+
+    def __init__(self, con: sqlite3.Connection, curso_id: int, parent=None):
+        super().__init__(parent)
+        from pynotas.db.repos.cursos import obtener_curso
+
+        self.con = con
+        self.curso_id = curso_id
+        self.cambiado = False
+        curso = obtener_curso(con, curso_id)
+        self.setWindowTitle("Datos del curso")
+
+        self.nrc = QLineEdit(curso.nrc)
+        self.nombre = QLineEdit(curso.asignatura)
+        self.semestre = QLineEdit(curso.semestre)
+        self.semestre.setValidator(
+            QRegularExpressionValidator(QRegularExpression(r"\d{4}-[12]"), self.semestre)
+        )
+        self.semestre.setToolTip(
+            "Año y semestre: 2026-1 (enero a julio) o 2026-2 (agosto a diciembre)"
+        )
+        formulario = QFormLayout()
+        formulario.addRow("NRC:", self.nrc)
+        formulario.addRow("Nombre del curso:", self.nombre)
+        formulario.addRow("Semestre:", self.semestre)
+        nota = QLabel("Los estudiantes, el esquema, los grupos y las notas no cambian.")
+        nota.setStyleSheet("color: palette(mid);")
+
+        self.error = QLabel()
+        self.error.setStyleSheet("color: #b02a37;")
+        self.error.setWordWrap(True)
+        self.error.hide()
+        botones = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.boton_guardar = botones.button(QDialogButtonBox.StandardButton.Ok)
+        self.boton_guardar.setText("Aplicar")
+        botones.accepted.connect(self.aplicar)
+        botones.rejected.connect(self.reject)
+
+        capa = QVBoxLayout(self)
+        capa.addLayout(formulario)
+        capa.addWidget(nota)
+        capa.addWidget(self.error)
+        capa.addWidget(botones)
+        for campo in (self.nrc, self.nombre, self.semestre):
+            campo.textChanged.connect(self._actualizar)
+        self.resize(420, self.sizeHint().height())
+
+    def _actualizar(self) -> None:
+        self.boton_guardar.setEnabled(
+            bool(self.nrc.text().strip() and self.nombre.text().strip())
+            and self.semestre.hasAcceptableInput()
+        )
+
+    def aplicar(self) -> None:
+        from pynotas.servicios.cursos import actualizar_curso
+
+        try:
+            actualizar_curso(
+                self.con, self.curso_id,
+                nrc=self.nrc.text(), asignatura=self.nombre.text(), semestre=self.semestre.text(),
+            )  # fmt: skip
+        except (NrcRepetido, ValueError) as error:
+            self.error.setText(str(error))
+            self.error.show()
+            return
+        self.cambiado = True
         self.accept()

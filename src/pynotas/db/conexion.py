@@ -11,7 +11,16 @@ import sqlite3
 from importlib.resources import files
 from pathlib import Path
 
-VERSION_ESQUEMA = 1
+VERSION_ESQUEMA = 2
+
+# Migraciones: de la versión N a la N + 1. Cada una se aplica en una sola
+# transacción; la base no queda nunca a medio migrar.
+MIGRACIONES = {
+    1: """
+        ALTER TABLE grupo ADD COLUMN capacidad INTEGER
+            CHECK (capacidad IS NULL OR capacidad >= 1);
+    """,
+}
 EN_MEMORIA = ":memory:"
 
 
@@ -40,6 +49,15 @@ def _crear_esquema(con: sqlite3.Connection) -> None:
         raise RuntimeError("La versión de esquema.sql no coincide con VERSION_ESQUEMA")
     # Todo o nada: si algo falla, la base queda vacía.
     con.executescript(f"BEGIN;\n{script}\nCOMMIT;")
+
+
+def _migrar(con: sqlite3.Connection, desde: int) -> None:
+    for version in range(desde, VERSION_ESQUEMA):
+        if version not in MIGRACIONES:
+            raise BaseIncompatible(f"No hay migración del esquema {version} al {version + 1}")
+        con.executescript(
+            f"BEGIN;\n{MIGRACIONES[version]}\nPRAGMA user_version = {version + 1};\nCOMMIT;"
+        )
 
 
 def _tiene_tablas(con: sqlite3.Connection) -> bool:
@@ -80,8 +98,7 @@ def abrir(ruta: str | Path, *, crear: bool = False) -> sqlite3.Connection:
                 f"(esquema {version}); actualiza la aplicación"
             )
         elif version < VERSION_ESQUEMA:
-            # Aquí irán las migraciones cuando exista la versión 2 del esquema.
-            raise BaseIncompatible(f"No hay migración del esquema {version} al {VERSION_ESQUEMA}")
+            _migrar(con, version)
     except BaseException:
         con.close()
         raise

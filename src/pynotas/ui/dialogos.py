@@ -53,13 +53,24 @@ class Dialogos(Protocol):
     def guardar_antes(self, accion: str) -> Eleccion: ...  # GUARDAR, DESCARTAR o CANCELAR
     def confirmar_eliminar_curso(self, titulo: str, resumen: ResumenCurso) -> bool: ...
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None: ...  # id del curso creado
+    def reemplazar_listado(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
+    def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool: ...
     def elegir_archivo_guardar_como(self, inicial: Path) -> Path | None: ...
     def confirmar(self, titulo: str, texto: str, boton: str) -> bool: ...
     def elegir_de_lista(self, titulo: str, etiqueta: str, opciones: list[str]) -> int | None: ...
-    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None: ...
+    def pedir_texto(
+        self, titulo: str, etiqueta: str, inicial: str = "", sugerencias: list[str] | None = None
+    ) -> str | None: ...  # con sugerencias: lista desplegable en la que también se escribe
     def pedir_estudiante(
         self, titulo: str, rut: str | None, apellidos: str, nombres: str
     ) -> tuple[str, str, str] | None: ...  # rut=None: se pide el RUT; si no, se muestra fijo
+    def pedir_numero(
+        self, titulo: str, etiqueta: str, inicial: int, minimo: int, maximo: int
+    ) -> int | None: ...
+    def pedir_estructura_grupos(
+        self, estudiantes: int, sugerir
+    ) -> list[tuple[int, int]] | None: ...  # sugerir(mínimo, máximo) → bloques o None
+    def ver_listado_grupos(self, listado, nombre_sugerido: str) -> None: ...
     def aviso(self, titulo: str, texto: str) -> None: ...
     def error(self, titulo: str, texto: str) -> None: ...
 
@@ -194,6 +205,20 @@ class DialogosQt:
             is Eleccion.DESCARTAR
         )
 
+    def editar_curso(self, con: sqlite3.Connection, curso_id: int) -> bool:
+        from pynotas.ui.dialogo_nuevo_curso import DialogoDatosCurso
+
+        dialogo = DialogoDatosCurso(con, curso_id, self.padre)
+        dialogo.exec()
+        return dialogo.cambiado
+
+    def reemplazar_listado(self, con: sqlite3.Connection, curso_id: int) -> bool:
+        from pynotas.ui.dialogo_reemplazar_listado import DialogoReemplazarListado
+
+        dialogo = DialogoReemplazarListado(con, curso_id, self.padre)
+        dialogo.exec()
+        return dialogo.reemplazados
+
     def nuevo_curso(self, con: sqlite3.Connection) -> int | None:
         from pynotas.ui.dialogo_nuevo_curso import DialogoNuevoCurso
 
@@ -224,8 +249,19 @@ class DialogosQt:
         elegido, ok = QInputDialog.getItem(self.padre, titulo, etiqueta, opciones, 0, False)
         return opciones.index(elegido) if ok and elegido in opciones else None
 
-    def pedir_texto(self, titulo: str, etiqueta: str) -> str | None:
-        texto, ok = QInputDialog.getText(self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal)
+    def pedir_texto(
+        self, titulo: str, etiqueta: str, inicial: str = "", sugerencias: list[str] | None = None
+    ) -> str | None:
+        if sugerencias:
+            opciones = list(sugerencias)
+            if inicial and inicial not in opciones:
+                opciones.insert(0, inicial)
+            actual = opciones.index(inicial) if inicial in opciones else 0
+            texto, ok = QInputDialog.getItem(self.padre, titulo, etiqueta, opciones, actual, True)
+        else:
+            texto, ok = QInputDialog.getText(
+                self.padre, titulo, etiqueta, QLineEdit.EchoMode.Normal, inicial
+            )
         return texto.strip() if ok and texto.strip() else None
 
     def pedir_estudiante(
@@ -254,6 +290,23 @@ class DialogosQt:
             campo_apellidos.text(),
             campo_nombres.text(),
         )
+
+    def pedir_numero(
+        self, titulo: str, etiqueta: str, inicial: int, minimo: int, maximo: int
+    ) -> int | None:
+        valor, ok = QInputDialog.getInt(self.padre, titulo, etiqueta, inicial, minimo, maximo)
+        return valor if ok else None
+
+    def pedir_estructura_grupos(self, estudiantes: int, sugerir) -> list[tuple[int, int]] | None:
+        from pynotas.ui.dialogos_grupos import DialogoCrearGrupos
+
+        dialogo = DialogoCrearGrupos(estudiantes, sugerir, self.padre)
+        return dialogo.bloques() if dialogo.exec() == QDialog.DialogCode.Accepted else None
+
+    def ver_listado_grupos(self, listado, nombre_sugerido: str) -> None:
+        from pynotas.ui.dialogos_grupos import DialogoListadoGrupos
+
+        DialogoListadoGrupos(listado, nombre_sugerido, self.padre).exec()
 
     def aviso(self, titulo: str, texto: str) -> None:
         QMessageBox.information(self.padre, titulo, texto)

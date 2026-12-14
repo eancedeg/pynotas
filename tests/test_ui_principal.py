@@ -379,3 +379,88 @@ class TestNuevoCurso:
         ventana.accion_nuevo.trigger()
         assert cursos.listar_cursos(ventana.con) == []
         assert not ventana.isWindowModified()
+
+
+def test_pestana_grupos_ve_los_retiros(abrir_ventana):
+    """Un retiro hecho en Estudiantes se ve al volver a la pestaña Grupos."""
+    ventana = abrir_ventana()
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    pestanas = [ventana.pestanas.tabText(i) for i in range(ventana.pestanas.count())]
+    assert pestanas[:3] == ["Esquema", "Estudiantes", "Grupos"]
+    ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
+    assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (1)"
+    estudiante = ventana.pestana_estudiantes.modelo.estudiante(0)
+    servicio.retirar_estudiante(ventana.con, estudiante.id)
+    ventana.pestanas.setCurrentWidget(ventana.pestana_estudiantes)
+    ventana.pestanas.setCurrentWidget(ventana.pestana_grupos)
+    assert ventana.pestana_grupos.titulo_sin_grupo.text() == "<b>Sin grupo</b> (0)"
+
+
+def test_editar_datos_del_curso(abrir_ventana):
+    def editar(con, curso_id):
+        servicio.actualizar_curso(con, curso_id, nrc="2672")
+        return True
+
+    ventana = abrir_ventana(DialogosFalsos(editar_curso=editar))
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    assert ventana.accion_editar.isEnabled()
+    ventana.accion_editar.trigger()
+    assert textos_barra(ventana) == [("Semestre 2026-2", ["Química (NRC 2672)"])]
+    assert ventana.isWindowModified()
+
+
+def test_pestana_notas_en_la_ventana(abrir_ventana):
+    ventana = abrir_ventana()
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    assert ventana.pestanas.tabText(3) == "Notas"
+    ventana.pestanas.setCurrentWidget(ventana.pestana_notas)
+    assert "no tiene evaluaciones" in ventana.pestana_notas.aviso.text()
+
+
+def test_pestana_resumen_en_la_ventana(abrir_ventana):
+    ventana = abrir_ventana()
+    curso_id = crear_curso(ventana.con, "1001")
+    ventana.refrescar(seleccionar=curso_id)
+    assert ventana.pestanas.tabText(4) == "Resumen"
+    ventana.pestanas.setCurrentWidget(ventana.pestana_resumen)
+    assert "no tiene evaluaciones" in ventana.pestana_resumen.aviso.text()
+
+
+class TestRespaldo:
+    def test_sin_carpeta_no_respalda_y_el_menu_lo_dice(self, abrir_ventana, entorno):
+        ventana = abrir_ventana()
+        assert "sin elegir" in ventana.accion_respaldo.text()
+        crear_curso(ventana.con, "1001")
+        assert ventana.guardar()
+        assert "Sin respaldo" in ventana.statusBar().currentMessage()
+
+    def test_elegir_carpeta_y_respaldar_al_guardar(self, abrir_ventana, entorno, tmp_path):
+        from pynotas.respaldo import respaldos
+
+        config, _, _ = entorno
+        carpeta = tmp_path / "Respaldos"
+        carpeta.mkdir()
+        ventana = abrir_ventana(DialogosFalsos(elegir_carpeta=carpeta))
+        ventana.accion_respaldo.trigger()
+        assert config.carpeta_respaldo == carpeta
+        assert "sin elegir" not in ventana.accion_respaldo.text()
+        crear_curso(ventana.con, "1001")
+        ventana.accion_guardar.trigger()
+        (copia,) = respaldos(carpeta)
+        assert nrcs_en(copia) == ["1001"]  # la copia es la base recién guardada
+        assert copia.name in ventana.statusBar().currentMessage()
+
+    def test_si_falla_el_respaldo_igual_queda_guardado(self, abrir_ventana, entorno, tmp_path):
+        config, _, _ = entorno
+        config.carpeta_respaldo = tmp_path / "desconectado"  # p. ej. un disco que no está
+        dialogos = DialogosFalsos()
+        ventana = abrir_ventana(dialogos)
+        crear_curso(ventana.con, "1001")
+        assert ventana.guardar()
+        assert nrcs_en(config.ruta_base) == ["1001"]
+        assert not ventana.isWindowModified()
+        assert "aviso" in dialogos.llamadas
+        assert "no se hizo el respaldo" in dialogos.ultimo_texto

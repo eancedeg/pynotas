@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
 
 from pynotas.config import Configuracion, ErrorAlMover, YaExisteBase
 from pynotas.db.repos import cursos
+from pynotas.respaldo import CONSERVAR, RespaldoFallido, respaldar
 from pynotas.servicios import cursos as servicio
 from pynotas.sesion import BloqueoPerdido, CambiadaExternamente, Sesion, leer_bloqueo
 from pynotas.ui import arranque
@@ -24,6 +25,9 @@ from pynotas.ui.barra_cursos import BarraCursos
 from pynotas.ui.dialogos import Dialogos, Eleccion
 from pynotas.ui.pestana_esquema import PestanaEsquema
 from pynotas.ui.pestana_estudiantes import PestanaEstudiantes
+from pynotas.ui.pestana_grupos import PestanaGrupos
+from pynotas.ui.pestana_notas import PestanaNotas
+from pynotas.ui.pestana_resumen import PestanaResumen
 
 
 class VentanaPrincipal(QMainWindow):
@@ -74,6 +78,16 @@ class VentanaPrincipal(QMainWindow):
         self.pestana_estudiantes = PestanaEstudiantes(self.dialogos)
         self.pestana_estudiantes.modificado.connect(self.actualizar_estado)
         self.pestanas.addTab(self.pestana_estudiantes, "Estudiantes")
+        self.pestana_grupos = PestanaGrupos(self.dialogos)
+        self.pestana_grupos.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_grupos, "Grupos")
+        self.pestana_notas = PestanaNotas()
+        self.pestana_notas.modificado.connect(self.actualizar_estado)
+        self.pestanas.addTab(self.pestana_notas, "Notas")
+        self.pestana_resumen = PestanaResumen()
+        self.pestanas.addTab(self.pestana_resumen, "Resumen")
+        # Lo que cambia en una pestaña (retiros, agrupaciones del esquema) se ve en las otras.
+        self.pestanas.currentChanged.connect(self._al_cambiar_pestana)
         panel_curso = QWidget()
         capa = QVBoxLayout(panel_curso)
         capa.addWidget(self.titulo_curso)
@@ -111,16 +125,25 @@ class VentanaPrincipal(QMainWindow):
         self.accion_guardar_como.triggered.connect(self.guardar_como)
         self.accion_carpeta = QAction("Cambiar &carpeta de datos…", self)
         self.accion_carpeta.triggered.connect(self.cambiar_carpeta)
+        self.accion_respaldo = QAction(self)
+        self.accion_respaldo.triggered.connect(self.elegir_carpeta_respaldo)
+        self._texto_respaldo()
         accion_salir = QAction("&Salir", self)
         accion_salir.setShortcut(QKeySequence.StandardKey.Quit)
         accion_salir.triggered.connect(self.close)
         for accion in (self.accion_nuevo, None, self.accion_guardar, self.accion_guardar_como,
-                       None, self.accion_carpeta, None, accion_salir):  # fmt: skip
+                       None, self.accion_carpeta, self.accion_respaldo, None,
+                       accion_salir):  # fmt: skip
             archivo.addSeparator() if accion is None else archivo.addAction(accion)
 
         menu_curso = self.menuBar().addMenu("&Curso")
+        self.accion_editar = QAction("Editar &datos del curso…", self)
+        self.accion_editar.setToolTip("Corregir NRC, nombre o semestre")
+        self.accion_editar.triggered.connect(self.editar_curso)
         self.accion_eliminar = QAction("&Eliminar curso…", self)
         self.accion_eliminar.triggered.connect(self.eliminar_curso)
+        menu_curso.addAction(self.accion_editar)
+        menu_curso.addSeparator()
         menu_curso.addAction(self.accion_eliminar)
 
         barra = self.addToolBar("Principal")
@@ -158,21 +181,44 @@ class VentanaPrincipal(QMainWindow):
             )
         self.accion_guardar.setEnabled(not solo_lectura)
         self.accion_nuevo.setEnabled(not solo_lectura)
-        self.accion_eliminar.setEnabled(not solo_lectura and self.barra.curso_actual() is not None)
+        hay_curso = self.barra.curso_actual() is not None
+        self.accion_eliminar.setEnabled(not solo_lectura and hay_curso)
+        self.accion_editar.setEnabled(not solo_lectura and hay_curso)
+
+    def _al_cambiar_pestana(self, _indice: int) -> None:
+        curso_id = self.barra.curso_actual()
+        if curso_id is None:
+            return
+        pestana = self.pestanas.currentWidget()
+        if pestana is self.pestana_grupos:
+            self.pestana_grupos.cargar(self.con, curso_id, self.sesion.solo_lectura)
+        elif pestana is self.pestana_resumen:
+            self.pestana_resumen.cargar(self.con, curso_id, self.sesion.solo_lectura)
+        elif pestana is self.pestana_notas:
+            self.pestana_notas.cargar(self.con, curso_id, self.sesion.solo_lectura)
+        elif pestana is self.pestana_estudiantes:
+            self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
 
     def _mostrar_curso(self, curso_id: int | None) -> None:
         if curso_id is None:
             self.pestana_esquema.limpiar()
             self.pestana_estudiantes.limpiar()
+            self.pestana_grupos.limpiar()
+            self.pestana_notas.limpiar()
+            self.pestana_resumen.limpiar()
             self.derecha.setCurrentWidget(self.sin_cursos)
         else:
             curso = cursos.obtener_curso(self.con, curso_id)
             self.titulo_curso.setText(f"{curso.titulo} · Semestre {curso.semestre}")
             self.pestana_esquema.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.pestana_estudiantes.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_grupos.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_notas.cargar(self.con, curso_id, self.sesion.solo_lectura)
+            self.pestana_resumen.cargar(self.con, curso_id, self.sesion.solo_lectura)
             self.derecha.setCurrentIndex(1)
         self.config.ultimo_curso = curso_id
         self.accion_eliminar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
+        self.accion_editar.setEnabled(not self.sesion.solo_lectura and curso_id is not None)
 
     # --- guardar ---
 
@@ -200,7 +246,53 @@ class VentanaPrincipal(QMainWindow):
             return False
         finally:
             self.actualizar_estado()
+        self._respaldar()
         return True
+
+    # --- respaldo ---
+
+    def _texto_respaldo(self) -> None:
+        carpeta = self.config.carpeta_respaldo
+        if carpeta is None:
+            self.accion_respaldo.setText("Carpeta de &respaldo… (sin elegir: no se respalda)")
+        else:
+            self.accion_respaldo.setText("Carpeta de &respaldo…")
+        self.accion_respaldo.setToolTip(
+            f"Al Guardar se copia notas.db aquí y se conservan las últimas {CONSERVAR}"
+            + (f": {carpeta}" if carpeta else "")
+        )
+
+    def elegir_carpeta_respaldo(self) -> None:
+        actual = self.config.carpeta_respaldo or Path.home()
+        nueva = self.dialogos.elegir_carpeta("Carpeta de respaldo", actual)
+        if nueva is None:
+            return
+        self.config.carpeta_respaldo = Path(nueva)
+        self._texto_respaldo()
+        self.statusBar().showMessage(
+            f"Respaldo en {nueva}: se hará cada vez que guardes (últimas {CONSERVAR} copias).",
+            10000,
+        )
+
+    def _respaldar(self) -> None:
+        """Después de un Guardar exitoso. Si falla, el Guardar igual cuenta: solo se avisa."""
+        carpeta = self.config.carpeta_respaldo
+        if carpeta is None:
+            self.statusBar().showMessage(
+                "Guardado. Sin respaldo: elige una carpeta en Archivo → Carpeta de respaldo…",
+                10000,
+            )
+            return
+        try:
+            copia = respaldar(self.sesion.ruta_base, carpeta)
+        except RespaldoFallido as error:
+            self.dialogos.aviso(
+                "Guardado, pero sin respaldo",
+                f"Los cambios quedaron guardados en notas.db, pero no se hizo el respaldo.\n\n"
+                f"{error}\n\nRevisa la carpeta en Archivo → Carpeta de respaldo…",
+            )
+            return
+        self.statusBar().showMessage(f"Guardado · respaldo {copia.name}", 10000)
 
     def guardar_como(self) -> None:
         inicial = Path.home() / "notas-copia.db"
@@ -228,6 +320,13 @@ class VentanaPrincipal(QMainWindow):
             return
         curso_id = self.dialogos.nuevo_curso(self.con)
         if curso_id is not None:
+            self.refrescar(seleccionar=curso_id)
+
+    def editar_curso(self) -> None:
+        curso_id = self.barra.curso_actual()
+        if curso_id is None or self.sesion.solo_lectura:
+            return
+        if self.dialogos.editar_curso(self.con, curso_id):
             self.refrescar(seleccionar=curso_id)
 
     def eliminar_curso(self) -> None:

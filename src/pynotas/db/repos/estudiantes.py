@@ -151,3 +151,13 @@ def corregir_nombre(
             estudiante_id,
         ),
     )
+
+
+def eliminar_estudiante(con: sqlite3.Connection, estudiante_id: int) -> None:
+    """Borra al estudiante con sus notas y su lugar en los grupos.
+
+    Solo para corregir errores (un listado equivocado, un estudiante agregado
+    por error). Si el estudiante dejó el curso, se usa ``retirar``.
+    """
+    obtener_estudiante(con, estudiante_id)
+    con.execute("DELETE FROM estudiante WHERE id = ?", (estudiante_id,))

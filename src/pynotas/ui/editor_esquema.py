@@ -342,6 +342,14 @@ class EditorEsquema:
             self.con, self.curso_id, nombre, sobrescribir=sobrescribir
         )
 
+    def nombre_de_plantilla_sugerido(self) -> str:
+        """La plantilla propia con el nombre de la asignatura o, si no hay, la asignatura."""
+        asignatura = cursos.obtener_curso(self.con, self.curso_id).asignatura
+        for p in self.plantillas():
+            if p.nombre.casefold() == asignatura.casefold():
+                return p.nombre
+        return asignatura
+
     def plantillas(self) -> list[plantillas.ResumenPlantilla]:
         return plantillas.listar_plantillas(self.con)
 

@@ -151,3 +151,92 @@ def test_solo_lectura(abrir_pestana):
     elegir(pestana, "Apellido A")
     for b in (pestana.boton_agregar, pestana.boton_retirar, pestana.boton_corregir):
         assert not b.isEnabled()
+    assert not pestana.boton_eliminar.isEnabled()
+    assert not pestana.boton_reemplazar.isEnabled()
+
+
+def seleccionar_todos(pestana):
+    pestana.tabla.selectAll()
+
+
+class TestVarios:
+    def test_seleccion_multiple(self, abrir_pestana):
+        pestana = abrir_pestana()
+        seleccionar_todos(pestana)
+        assert len(pestana.seleccionados()) == 3
+        assert pestana.seleccionado() is None
+        assert not pestana.boton_corregir.isEnabled()  # se corrige de a uno
+        assert pestana.boton_eliminar.isEnabled() and pestana.boton_retirar.isEnabled()
+
+    def test_retirar_varios(self, con, curso, abrir_pestana):
+        dialogos = DialogosFalsos(confirmar=True)
+        pestana = abrir_pestana(dialogos)
+        seleccionar_todos(pestana)
+        pestana.boton_retirar.click()
+        assert "¿Retirar a 3 estudiantes?" in dialogos.ultimo_texto
+        assert estudiantes_activos(con, curso) == []
+        assert pestana.boton_retirar.text() == "Volver a activo"
+
+    def test_mezcla_de_estados_no_retira(self, con, curso, abrir_pestana):
+        servicio.retirar_estudiante(con, listar_estudiantes(con, curso)[0].id)
+        pestana = abrir_pestana()
+        seleccionar_todos(pestana)
+        assert not pestana.boton_retirar.isEnabled()
+
+
+class TestEliminar:
+    def test_eliminar_todos(self, con, curso, abrir_pestana):
+        dialogos = DialogosFalsos(confirmar=True)
+        pestana = abrir_pestana(dialogos)
+        avisos = []
+        pestana.modificado.connect(lambda: avisos.append(1))
+        seleccionar_todos(pestana)
+        pestana.boton_eliminar.click()
+        assert "¿Eliminar definitivamente a 3 estudiantes?" in dialogos.ultimo_texto
+        assert listar_estudiantes(con, curso) == []
+        assert avisos == [1]
+
+    def test_avisa_las_notas(self, con, curso, abrir_pestana):
+        from pynotas.dominio.plantillas_incluidas import PLANTILLAS_INCLUIDAS
+        from pynotas.servicios import notas as sn
+
+        esquema, _ = servicio.aplicar_esquema(con, curso, *PLANTILLAS_INCLUIDAS[1].crear())
+        hoja = next(n for n in esquema.hojas() if n.nombre == "Solemne 1")
+        est = listar_estudiantes(con, curso)[0]
+        sn.ingresar_nota(con, est.id, int(hoja.clave[1:]), "5,0")
+        dialogos = DialogosFalsos(confirmar=False)
+        pestana = abrir_pestana(dialogos)
+        elegir(pestana, est.apellidos)
+        pestana.boton_eliminar.click()
+        assert "Se borrarán también 1 nota ingresada" in dialogos.ultimo_texto
+        assert len(listar_estudiantes(con, curso)) == 3  # cancelado
+
+
+class TestReemplazarListado:
+    def test_reemplaza(self, con, curso, abrir_pestana):
+        nuevo = Listado("otro.xlsx", "W", [FilaListado(2, "20001507K", "Apellido Z", "Z")], [])
+
+        def reemplazar(con_, curso_id):
+            servicio.reemplazar_listado(con_, curso_id, nuevo)
+            return True
+
+        pestana = abrir_pestana(DialogosFalsos(reemplazar_listado=reemplazar))
+        pestana.boton_reemplazar.click()
+        assert [e.rut for e in listar_estudiantes(con, curso)] == ["20001507K"]
+        assert pestana.modelo.rowCount() == 1
+
+    def test_servicio_conserva_esquema_y_grupos(self, con, curso):
+        from pynotas.db.repos import esquemas, grupos
+        from pynotas.dominio.plantillas_incluidas import PLANTILLAS_INCLUIDAS
+
+        esquema, _ = servicio.aplicar_esquema(con, curso, *PLANTILLAS_INCLUIDAS[0].crear())
+        agr = grupos.agrupacion_por_nombre(con, curso, "Grupos").id
+        with con:
+            g = grupos.crear_grupo(con, agr, capacidad=4)
+            grupos.asignar(con, g.id, listar_estudiantes(con, curso)[0].id)
+        nuevo = Listado("otro.xlsx", "W", [FilaListado(2, "20001507K", "Apellido Z", "Z")], [])
+        assert servicio.reemplazar_listado(con, curso, nuevo) == 1
+        assert grupos.integrantes(con, g.id) == []
+        assert len(esquemas.cargar_esquema(con, curso).nodos()) == len(esquema.nodos())
+        archivo = con.execute("SELECT archivo FROM importacion WHERE curso_id = ?", (curso,))
+        assert archivo.fetchone()[0] == "otro.xlsx"

@@ -162,8 +162,7 @@ class PestanaEsquema(QWidget):
         form.addRow("Peso (%):", self.peso)
         form.addRow("Modo:", self.modo)
         self.nota_modo = QLabel()
-        self.nota_modo.setWordWrap(True)
-        self.nota_modo.setStyleSheet("color: #664d03;")
+        self.nota_modo.setStyleSheet("color: #664d03; font-size: 11px;")
         form.addRow(self.nota_modo)
         form.addRow("Agrupación:", self.agrupacion)
         form.addRow("Redondeo:", self.redondeo)
@@ -172,6 +171,8 @@ class PestanaEsquema(QWidget):
 
         # Examen y reglas
         self.examen = QComboBox()
+        self.examen.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.examen.setMinimumContentsLength(14)
         self.examen.activated.connect(self._al_configurar_examen)
         self.eximicion = QCheckBox("Eximición")
         self.eximicion.clicked.connect(self._al_configurar_examen)
@@ -316,15 +317,17 @@ class PestanaEsquema(QWidget):
         self.modo.setCurrentIndex(self.modo.findData(nodo.modo))
         heredado = self._grupal_por(clave)
         self.modo.setEnabled(heredado is None)
-        self.nota_modo.setText(
+        explicacion = (
             ""
             if heredado is None
             else f"Es grupal porque está dentro de «{heredado.nombre}», que es grupal. "
             f"Para que sea individual, selecciona «{heredado.nombre}» y cámbialo a Individual; "
             "después vuelve aquí y cámbiala a Individual."
         )
+        self.nota_modo.setText("" if heredado is None else f"ⓘ Grupal por «{heredado.nombre}»")
+        self.nota_modo.setToolTip(explicacion)
         self.nota_modo.setVisible(heredado is not None)
-        self.modo.setToolTip(self.nota_modo.text())
+        self.modo.setToolTip(explicacion)
         self.agrupacion.clear()
         self.agrupacion.addItems(self.editor.agrupaciones())
         self.agrupacion.setCurrentText(nodo.agrupacion or "Grupos")
@@ -387,8 +390,14 @@ class PestanaEsquema(QWidget):
     # --- operaciones ---
 
     def _mostrar_error(self, texto: str | None) -> None:
+        self.error.setStyleSheet("color: #b02a37;")
         self.error.setText(texto or "")
         self.error.setVisible(bool(texto))
+
+    def _mostrar_mensaje(self, texto: str) -> None:
+        self.error.setStyleSheet("color: #146c43;")
+        self.error.setText(texto)
+        self.error.setVisible(True)
 
     def _operar(self, operacion, *argumentos) -> None:
         if self.editor is None or self.solo_lectura or self._cargando:
@@ -548,23 +557,37 @@ class PestanaEsquema(QWidget):
             self._operar(self.editor.copiar_de, otros[i].id)
 
     def guardar_como_plantilla(self) -> None:
+        propias = [p.nombre for p in self.editor.plantillas()]
+        etiqueta = "Nombre de la plantilla nueva"
+        if propias:
+            etiqueta += ", o elige una de la lista para actualizarla"
         nombre = self.dialogos.pedir_texto(
-            "Guardar como plantilla", "Nombre de la plantilla (por ejemplo Química):"
+            "Guardar como plantilla",
+            etiqueta + ":",
+            inicial=self.editor.nombre_de_plantilla_sugerido(),
+            sugerencias=propias,
         )
         if not nombre:
             return
+        nombre = " ".join(nombre.split())
         try:
             self.editor.guardar_como_plantilla(nombre)
         except PlantillaExistente:
             if not self.dialogos.confirmar(
-                "Plantilla existente", f"Ya existe la plantilla «{nombre.strip()}». ¿Reemplazarla?",
-                "Reemplazar",
-            ):  # fmt: skip
+                "Actualizar plantilla",
+                f"¿Actualizar la plantilla «{nombre}» con el esquema de este curso?\n\n"
+                "Los cursos que ya la usaron no cambian.",
+                "Actualizar",
+            ):
                 return
             self.editor.guardar_como_plantilla(nombre, sobrescribir=True)
         except ValueError as error:
             self._mostrar_error(str(error))
             return
+        self._mostrar_error(None)
+        self._mostrar_mensaje(
+            f"✔ Plantilla «{nombre}» guardada. Presiona Ctrl+S para guardarla en notas.db."
+        )
         self.modificado.emit()
 
     def _ir_al_problema(self, item: QListWidgetItem) -> None:
