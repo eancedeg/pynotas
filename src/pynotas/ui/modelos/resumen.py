@@ -6,7 +6,7 @@ from decimal import Decimal
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt
 from PyQt6.QtGui import QBrush, QColor, QFont
 
-from pynotas.dominio.decimales import formatear, redondear
+from pynotas.dominio.decimales import formatear, redondear, texto_ingresada
 from pynotas.dominio.esquema import Nodo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida
 from pynotas.servicios.notas import CalculoCurso, FilaCurso
@@ -129,11 +129,14 @@ class ModeloResumen(QAbstractTableModel):
             return "No", None, (), "No se exime: " + "; ".join(r.no_se_exime_por), None
         if col.tipo == "examen":
             celda = fila.celdas[col.nodo.clave]
-            texto = "" if celda.valor is None else formatear(celda.valor, 1)  # como cuenta
+            texto = "" if celda.valor is None else texto_ingresada(celda.valor)
             if r.eximido:
                 ayuda = "No se considera: está eximido" if texto else None
                 return texto, None, (), ayuda, None
-            return texto, celda.valor, (), None, None
+            ayuda = None
+            if celda.valor is not None and redondear(celda.valor, 1) != celda.valor:
+                ayuda = f"En la nota final cuenta como {formatear(celda.valor, 1)}"
+            return texto, celda.valor, (), ayuda, None
         if col.tipo == "requerida":
             q = r.requerida
             if r.eximido or q is None:

@@ -10,7 +10,7 @@ Publicar notas a los estudiantes y guardar el Excel completo de un curso. Comple
 - **Valores:**
   - Por indicación de la universidad, con coma:
     - **Notas ingresadas con dos decimales**, tal como se ingresaron (5,56 → «5,56»; 6 → «6,00»).
-    - **Promedios con un decimal:** Solemnes, Laboratorio, Proyecto, NP, nota final y nota requerida. También el **examen** (entra al cálculo con un decimal: 4,98 → «5,0»).
+    - **Promedios con un decimal:** Solemnes, Laboratorio, Proyecto, NP, nota final y nota requerida. El **examen** es una nota ingresada: va con dos decimales (4,98), aunque en la nota final cuente redondeado (5,0).
     - Un resultado que el esquema no redondea (Entregas 5,99) va con sus dos decimales, para no publicar un valor distinto del real.
     - El cálculo no cambia: sigue usando cada nota a 1 decimal.
   - Nota vacía: celda vacía.

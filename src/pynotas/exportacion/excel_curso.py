@@ -133,9 +133,8 @@ def _color_nota(valor: Decimal, aprobacion: Decimal) -> str:
 
 
 def _escribir_valor(
-    celda, fila: FilaCurso, col: pub.Columna, examen: str | None, aprobacion: Decimal,
-    formato_examen: str = "0.00",
-) -> None:  # fmt: skip
+    celda, fila: FilaCurso, col: pub.Columna, examen: str | None, aprobacion: Decimal
+) -> None:
     """Pone el valor de una columna (nota, resultado, NP, eximido, requerida o final)."""
     r = fila.resultado
     activo = fila.estudiante.activo
@@ -165,7 +164,7 @@ def _escribir_valor(
                 celda.number_format = "0.00"
                 celda.font = _fuente(italic=True, color=GRIS)  # no se considera
         else:
-            numero(c.valor, formato_examen if col.clave == examen else "0.00")
+            numero(c.valor, "0.00")
         return
     if r is None:
         return
@@ -196,7 +195,7 @@ def _escribir_valor(
 
 def _hoja_notas(
     libro, nombre: str, titulo: str, calculo: CalculoCurso, columnas: list[pub.Columna],
-    filas: list[FilaCurso], grupo_de, aprobacion: Decimal, formato_examen: str = "0.00",
+    filas: list[FilaCurso], grupo_de, aprobacion: Decimal,
 ) -> None:  # fmt: skip
     fijas = ["N°", "Apellidos", "Nombres", "RUT", "Estado", "Grupo"]
     h = _Hoja(libro, nombre, titulo, [*fijas, *(c.titulo for c in columnas)])
@@ -216,7 +215,7 @@ def _hoja_notas(
             celda.border = _BORDE
             if not e.activo:
                 celda.font = _fuente(italic=True, color=GRIS)
-            _escribir_valor(celda, fila, col, examen, aprobacion, formato_examen)
+            _escribir_valor(celda, fila, col, examen, aprobacion)
     h.anchos({1: 5, 2: 24, 3: 24, 4: 14, 5: 10, 6: 8}, por_defecto=11)
     h.hoja.row_dimensions[_FILA_TITULOS].height = 30
     if calculo.error:
@@ -291,8 +290,7 @@ def guardar_excel_curso(con: sqlite3.Connection, curso_id: int, ruta: Path) -> P
                 )
                 resumen.insert(posicion, columna_examen)
             activos = [f for f in calculo.filas if f.estudiante.activo]
-            # En el Resumen, el examen con un decimal: así cuenta para la nota final.
             _hoja_notas(libro, "Resumen", titulo, calculo, resumen, activos, grupo_de,
-                        curso.nota_aprobacion, formato_examen="0.0")  # fmt: skip
+                        curso.nota_aprobacion)  # fmt: skip
     libro.save(ruta)
     return ruta

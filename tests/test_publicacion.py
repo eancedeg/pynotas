@@ -162,7 +162,7 @@ class TestArmar:
         # sin examen, la nota final de quien debe rendirlo es provisoria: vacía
         assert v[rut(ests[3])][3] == ""
 
-    def test_examen_con_un_decimal(self, con, curso):
+    def test_examen_con_dos_decimales(self, con, curso):
         curso_id, esquema, ests = curso
         examen = id_de_clave(clave(esquema, "Examen final"))
         sn.ingresar_nota(con, ests[3].id, examen, "4,98")
@@ -170,7 +170,7 @@ class TestArmar:
             con, curso_id, [clave(esquema, "Examen final"), pub.NP, pub.REQUERIDA, pub.FINAL]
         )
         examen_txt, np_txt, requerida, final = (v.texto for v in por_rut(p)[rut(ests[3])])
-        assert examen_txt == "5,0"
+        assert examen_txt == "4,98"  # como se ingresó; en el cálculo cuenta 5,0
         assert all(len(x.split(",")[1]) == 1 for x in (np_txt, requerida, final))
 
     def test_examen_de_un_eximido_no_se_publica(self, con, curso):

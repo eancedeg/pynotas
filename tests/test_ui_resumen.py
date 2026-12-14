@@ -241,3 +241,13 @@ def test_conserva_al_estudiante_al_recargar(con, curso, pestana):
     pestana.tabla.selectRow(5)
     pestana.cargar(con, curso[0])
     assert pestana.tabla.currentIndex().row() == 5
+
+
+def test_examen_con_dos_decimales_y_ayuda():
+    from decimal import Decimal
+
+    from pynotas.dominio.decimales import formatear, redondear, texto_ingresada
+
+    valor = Decimal("4.98")
+    assert texto_ingresada(valor) == "4,98"
+    assert formatear(redondear(valor, 1)) == "5,0"

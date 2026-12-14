@@ -137,11 +137,6 @@ def texto_nota(valor: Decimal) -> str:
     return formatear(valor, 2)
 
 
-def texto_examen(valor: Decimal) -> str:
-    """El examen, con un decimal: así entra a la nota final (4,98 → «5,0»)."""
-    return formatear(valor, 1)
-
-
 def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> Valor:
     r = fila.resultado
 
@@ -156,9 +151,7 @@ def _valor(fila: FilaCurso, col: Columna, examen: str | None, incluir: bool) -> 
             ignorado = r.eximido and col.clave == examen
             if celda.valor is None or celda.fuente is Fuente.SIN_GRUPO or ignorado:
                 return Valor("")
-            if col.clave == examen:
-                return Valor(texto_examen(celda.valor))
-            return Valor(texto_nota(celda.valor))
+            return Valor(texto_nota(celda.valor))  # el examen también: se ingresa
         res = r.calculo[col.clave]
         return calculado(texto_resultado(res.valor), res.faltantes)
 
