@@ -4,6 +4,7 @@ Solo lectura. Los gráficos son de QtCharts y reciben cantidades enteras: las
 notas y sus promedios se calculan con Decimal en el servicio.
 """
 
+import html
 from decimal import Decimal
 
 from PyQt6.QtCharts import (
@@ -16,15 +17,20 @@ from PyQt6.QtCharts import (
     QStackedBarSeries,
     QValueAxis,
 )
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QColor, QFont, QPainter
+from PyQt6.QtCore import QMimeData, Qt
+from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QPushButton,
     QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
@@ -118,9 +124,37 @@ class PestanaEstadisticas(QWidget):
         capa.addWidget(self.cuadro_indicadores)
         capa.addLayout(graficos, 1)
 
+        # Debajo: comparación, examen y grupos
+        self.comparacion = _tabla(COMPARACION)
+        self.comparacion.itemClicked.connect(self._al_elegir_en_comparacion)
+        self.examen = _tabla(("Situación ante el examen", "Estudiantes"))
+        self.nota_examen = QLabel()
+        self.nota_examen.setWordWrap(True)
+        self.nota_examen.setStyleSheet("color: #664d03;")
+        pagina_examen = QWidget()
+        capa_examen = QVBoxLayout(pagina_examen)
+        capa_examen.addWidget(self.examen)
+        capa_examen.addWidget(self.nota_examen)
+        self.grupos = _tabla(("Grupo", "Integrantes"))
+        self.secciones = QTabWidget()
+        self.secciones.addTab(self.comparacion, "Comparación")
+        self.secciones.addTab(pagina_examen, "Examen")
+        self.secciones.addTab(self.grupos, "Por grupo")
+        self.copiar = QPushButton("Copiar tabla")
+        self.copiar.setToolTip("Copia la tabla visible para pegarla en una planilla o un informe")
+        self.copiar.clicked.connect(self.copiar_tabla)
+        self.secciones.setCornerWidget(self.copiar)
+
+        vertical = QSplitter(Qt.Orientation.Vertical)
+        vertical.addWidget(derecha)
+        vertical.addWidget(self.secciones)
+        vertical.setStretchFactor(0, 3)
+        vertical.setStretchFactor(1, 2)
+        vertical.setSizes([520, 260])
+
         divisor = QSplitter()
         divisor.addWidget(izquierda)
-        divisor.addWidget(derecha)
+        divisor.addWidget(vertical)
         divisor.setStretchFactor(1, 3)
         divisor.setSizes([260, 840])
         capa = QVBoxLayout(self)
@@ -154,10 +188,15 @@ class PestanaEstadisticas(QWidget):
             self.arbol.clear()
             self.error.setText(f"No hay estadísticas: {error}")
             self.error.show()
+            for tabla in (self.comparacion, self.examen, self.grupos):
+                tabla.setRowCount(0)
             self._mostrar()
             return
         self.error.hide()
         self._llenar_arbol(elegida)
+        self._llenar_comparacion()
+        self._llenar_examen()
+        self._llenar_grupos()
         self._mostrar()
 
     def _llenar_arbol(self, elegida: str) -> None:
@@ -256,6 +295,7 @@ class PestanaEstadisticas(QWidget):
         }
         for nombre, valor in textos.items():
             self.valores_indicadores[nombre].setText(valor)
+        self._marcar_en_comparacion(e.columna.clave)
         self.torta.setChart(self._grafico_torta(e))
         self.barras.setChart(self._grafico_barras(e))
 
@@ -343,3 +383,166 @@ class PestanaEstadisticas(QWidget):
         serie.attachAxis(eje_y)
         grafico.legend().setAlignment(Qt.AlignmentFlag.AlignBottom)
         return grafico
+
+    # --- secciones de abajo ---
+
+    def _llenar_comparacion(self) -> None:
+        d = self.datos
+        tabla = self.comparacion
+        tabla.setRowCount(len(d.columnas))
+        for fila, columna in enumerate(d.columnas):
+            e = d.por_columna[columna.clave]
+            i, a, v = e.indicadores, e.aprobacion, e.valores
+            textos = (
+                columna.titulo, str(i.cantidad), _cifra(v.sin_nota), _cifra(v.incompletos),
+                texto(i.promedio), texto(i.mediana), texto(i.minima, 1), texto(i.maxima, 1),
+                texto_porcentaje(a.porcentaje_aprobados),
+            )  # fmt: skip
+            for c, valor in enumerate(textos):
+                item = _celda(valor, numero=c > 0)
+                if c == 0:
+                    item.setData(_CLAVE, columna.clave)
+                    if columna.nodo is None:
+                        fuente = item.font()
+                        fuente.setBold(True)
+                        item.setFont(fuente)
+                tabla.setItem(fila, c, item)
+            if i.promedio is not None:
+                aprueba = i.promedio >= d.nota_aprobacion
+                tabla.item(fila, 4).setBackground(
+                    QColor(COLOR_APROBADO if aprueba else COLOR_REPROBADO)
+                )
+        tabla.resizeColumnsToContents()
+
+    def _marcar_en_comparacion(self, clave: str) -> None:
+        for fila in range(self.comparacion.rowCount()):
+            if self.comparacion.item(fila, 0).data(_CLAVE) == clave:
+                self.comparacion.selectRow(fila)
+                self.comparacion.scrollToItem(self.comparacion.item(fila, 0))
+                return
+
+    def _al_elegir_en_comparacion(self, item: QTableWidgetItem) -> None:
+        clave = self.comparacion.item(item.row(), 0).data(_CLAVE)
+        if clave:
+            self.elegir(clave)
+
+    def _llenar_examen(self) -> None:
+        s = self.datos.examen
+        indice = self.secciones.indexOf(self.examen.parentWidget())
+        self.secciones.setTabEnabled(indice, s is not None)
+        self.examen.setRowCount(0)
+        self.nota_examen.clear()
+        if s is None:
+            self.secciones.setTabToolTip(indice, "El curso no tiene reglas de examen")
+            return
+        self.secciones.setTabToolTip(indice, "")
+        filas = []
+        if s.tiene_eximicion:
+            filas.append(("Se eximen: aprueban sin rendir examen", s.eximidos))
+        filas.append(("Rinden examen", s.rinden))
+        if s.tiene_requerida:
+            filas.append(("   ya aprueban con cualquier nota (requerida 1,0)",
+                          s.aprueban_con_cualquier_nota))  # fmt: skip
+            filas.append(("   necesitan una nota imposible (más de 7,0)", s.imposibles))
+        self.examen.setRowCount(len(filas))
+        for fila, (nombre, cantidad) in enumerate(filas):
+            self.examen.setItem(fila, 0, _celda(nombre))
+            self.examen.setItem(fila, 1, _celda(str(cantidad), numero=True))
+        self.examen.resizeColumnsToContents()
+        if s.provisorios:
+            self.nota_examen.setText(
+                f"Provisorio: a {s.provisorios} estudiantes les faltan notas antes del "
+                "examen (cuentan como 1,0), así que su situación puede cambiar."
+            )
+
+    def _llenar_grupos(self) -> None:
+        d = self.datos
+        indice = self.secciones.indexOf(self.grupos)
+        hay = any(d.por_grupo.get(c.clave) for c in d.grupales)
+        self.secciones.setTabEnabled(indice, hay)
+        self.secciones.setTabToolTip(
+            indice, "" if hay else "El curso no tiene evaluaciones grupales con grupos armados"
+        )
+        tabla = self.grupos
+        encabezados = ["Grupo", "Integrantes"] + [c.titulo for c in d.grupales]
+        tabla.setColumnCount(len(encabezados))
+        tabla.setHorizontalHeaderLabels(encabezados)
+        filas: dict[int, dict] = {}
+        for columna in d.grupales:
+            for g in d.por_grupo.get(columna.clave, []):
+                fila = filas.setdefault(g.numero, {"integrantes": g.integrantes})
+                fila[columna.clave] = g.indicadores.promedio
+        tabla.setRowCount(len(filas))
+        for r, numero in enumerate(sorted(filas)):
+            fila = filas[numero]
+            tabla.setItem(r, 0, _celda(f"Grupo {numero}"))
+            tabla.setItem(r, 1, _celda(str(fila["integrantes"]), numero=True))
+            for c, columna in enumerate(d.grupales, start=2):
+                valor = fila.get(columna.clave)
+                item = _celda(texto(valor), numero=True)
+                if valor is not None:
+                    aprueba = valor >= d.nota_aprobacion
+                    item.setBackground(QColor(COLOR_APROBADO if aprueba else COLOR_REPROBADO))
+                tabla.setItem(r, c, item)
+        tabla.resizeColumnsToContents()
+
+    def tabla_visible(self) -> QTableWidget:
+        pagina = self.secciones.currentWidget()
+        return pagina if isinstance(pagina, QTableWidget) else self.examen
+
+    def copiar_tabla(self) -> None:
+        tabla = self.tabla_visible()
+        encabezados = [tabla.horizontalHeaderItem(c).text() for c in range(tabla.columnCount())]
+        filas = [
+            [tabla.item(r, c).text().strip() if tabla.item(r, c) else ""
+             for c in range(tabla.columnCount())]
+            for r in range(tabla.rowCount())
+        ]  # fmt: skip
+        datos = QMimeData()
+        datos.setText(texto_tabulado(encabezados, filas))
+        datos.setHtml(html_tabla(encabezados, filas))
+        QGuiApplication.clipboard().setMimeData(datos)
+
+
+COMPARACION = (
+    "Evaluación", "Notas", "Sin nota", "Incompletos", "Promedio", "Mediana",
+    "Mínima", "Máxima", "Aprobación",
+)  # fmt: skip
+
+
+def _cifra(n: int) -> str:
+    return str(n) if n else ""
+
+
+def _tabla(encabezados) -> QTableWidget:
+    tabla = QTableWidget(0, len(encabezados))
+    tabla.setHorizontalHeaderLabels(list(encabezados))
+    tabla.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    tabla.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    tabla.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    tabla.verticalHeader().hide()
+    tabla.verticalHeader().setDefaultSectionSize(tabla.fontMetrics().height() + 8)
+    tabla.horizontalHeader().setStretchLastSection(False)
+    tabla.setWordWrap(False)
+    return tabla
+
+
+def _celda(valor: str, *, numero: bool = False) -> QTableWidgetItem:
+    item = QTableWidgetItem(valor)
+    if numero:
+        item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    return item
+
+
+def texto_tabulado(encabezados: list[str], filas: list[list[str]]) -> str:
+    """Para pegar en una planilla: tabuladores y decimales con coma, como se ven."""
+    return "\n".join("\t".join(f) for f in [encabezados, *filas]) + "\n"
+
+
+def html_tabla(encabezados: list[str], filas: list[list[str]]) -> str:
+    def celda(etiqueta: str, valor: str) -> str:
+        return f"<{etiqueta}>{html.escape(valor)}</{etiqueta}>"
+
+    cabeza = "".join(celda("th", e) for e in encabezados)
+    cuerpo = "".join("<tr>" + "".join(celda("td", v) for v in fila) + "</tr>" for fila in filas)
+    return f'<table border="1" cellpadding="4"><tr>{cabeza}</tr>{cuerpo}</table>'

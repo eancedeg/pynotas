@@ -17,9 +17,16 @@ from decimal import Decimal
 from pynotas.db.repos import cursos
 from pynotas.dominio import estadisticas as est
 from pynotas.dominio.decimales import NOTA_MINIMA
+from pynotas.dominio.esquema import Modo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida
 from pynotas.servicios import publicacion as pub
-from pynotas.servicios.notas import CalculoCurso, FilaCurso, Fuente, calcular_curso
+from pynotas.servicios.notas import (
+    CalculoCurso,
+    FilaCurso,
+    Fuente,
+    calcular_curso,
+    numeros_de_grupo,
+)
 
 
 class EsquemaSinCalcular(ValueError):
@@ -176,6 +183,23 @@ class PromedioGrupo:
     indicadores: est.Indicadores  # de los que tienen nota en la columna
 
 
+def _hojas_grupales(columna: pub.Columna) -> list[str]:
+    if columna.nodo is None:
+        return []
+    pila, hojas = [columna.nodo], []
+    while pila:
+        n = pila.pop()
+        if n.es_hoja and n.modo is Modo.GRUPAL:
+            hojas.append(n.clave)
+        pila.extend(n.hijos)
+    return hojas
+
+
+def columnas_grupales(columnas_curso: list[pub.Columna]) -> list[pub.Columna]:
+    """Las columnas del árbol que tienen alguna nota grupal (Entrega 1, Entregas, Proyecto)."""
+    return [c for c in columnas_curso if _hojas_grupales(c)]
+
+
 def promedios_por_grupo(
     calculo: CalculoCurso,
     columna: pub.Columna,
@@ -185,13 +209,16 @@ def promedios_por_grupo(
 ) -> list[PromedioGrupo]:
     """Por grupo (según la agrupación de las evaluaciones grupales), la columna elegida.
 
-    Vacío si el curso no tiene evaluaciones grupales o nadie tiene grupo.
+    El grupo de cada estudiante se toma de las notas grupales de la columna (o del
+    curso, si la columna no tiene). Vacío si nadie tiene grupo.
     """
+    propias = _hojas_grupales(columna)
     por_grupo: dict[int, list[FilaCurso]] = {}
     for fila in calculo.filas:
         if not fila.estudiante.activo:
             continue
-        grupo = next((c.grupo_id for c in fila.celdas.values() if c.grupo_id is not None), None)
+        celdas = [fila.celdas[k] for k in propias] or list(fila.celdas.values())
+        grupo = next((c.grupo_id for c in celdas if c.grupo_id is not None), None)
         if grupo is not None:
             por_grupo.setdefault(grupo, []).append(fila)
     resultado = []
@@ -216,6 +243,8 @@ class EstadisticasCurso:
     columnas: list[pub.Columna]
     por_columna: dict[str, Estadistica]  # clave → estadística (la comparación)
     examen: SituacionExamen | None
+    grupales: list[pub.Columna]  # columnas con notas grupales
+    por_grupo: dict[str, list[PromedioGrupo]]  # clave → promedio de cada grupo
 
 
 def del_curso(
@@ -232,8 +261,15 @@ def del_curso(
         )
         for c in cols
     }
+    grupales = columnas_grupales(cols)
+    numeros = numeros_de_grupo(con, curso_id)
+    por_grupo = {
+        c.clave: promedios_por_grupo(calculo, c, numeros, incluir_incompletos=incluir_incompletos)
+        for c in grupales
+    }
     return EstadisticasCurso(
         curso.titulo, curso.nota_aprobacion,
         sum(1 for f in calculo.filas if f.estudiante.activo),
         calculo, cols, por_columna, situacion_examen(calculo),
+        grupales, por_grupo,
     )  # fmt: skip

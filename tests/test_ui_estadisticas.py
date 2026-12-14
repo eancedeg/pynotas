@@ -90,3 +90,77 @@ def test_esquema_sin_calcular(qtbot, con):  # noqa: F811
     )  # fmt: skip
     p = abrir(qtbot, con, curso_id)
     assert not p.error.isHidden() and "No hay estadísticas" in p.error.text()
+
+
+def test_comparacion(qtbot, con, curso):  # noqa: F811
+    curso_id, esquema, _ = curso
+    p = abrir(qtbot, con, curso_id)
+    t = p.comparacion
+    filas = {t.item(r, 0).text(): r for r in range(t.rowCount())}
+    assert list(filas)[-2:] == ["NP", "Nota final"]
+    r = filas["Solemne 1"]
+    assert [t.item(r, c).text() for c in range(1, 9)] == [
+        "4",
+        "",
+        "",
+        "4,23",
+        "4,95",
+        "1,0",
+        "6,0",
+        "75,0 %",
+    ]
+    assert t.item(filas["Solemne 2"], 2).text() == "1"  # sin nota
+    assert t.item(filas["Nota final Solemne"], 3).text() == "1"  # incompleto
+    t.itemClicked.emit(t.item(r, 3))
+    assert p.clave_elegida() == clave(esquema, "Solemne 1")
+    p.elegir(pub.FINAL)
+    assert t.currentRow() == filas["Nota final"]
+
+
+def test_examen(qtbot, con, curso):  # noqa: F811
+    p = abrir(qtbot, con, curso[0])
+    t = p.examen
+    filas = {t.item(r, 0).text().strip(): t.item(r, 1).text() for r in range(t.rowCount())}
+    assert filas["Se eximen: aprueban sin rendir examen"] == "1"
+    assert filas["Rinden examen"] == "3"
+    assert filas["necesitan una nota imposible (más de 7,0)"] == "1"
+    assert "a 1 estudiantes les faltan notas" in p.nota_examen.text()
+
+
+def test_grupos(qtbot, con, curso):  # noqa: F811
+    p = abrir(qtbot, con, curso[0])
+    t = p.grupos
+    encabezados = [t.horizontalHeaderItem(c).text() for c in range(t.columnCount())]
+    assert encabezados == ["Grupo", "Integrantes", "Entrega 1", "Entrega 2",
+                           "Nota final Entrega", "Nota final Proyecto"]  # fmt: skip
+    assert [t.item(0, c).text() for c in range(4)] == ["Grupo 1", "4", "5,50", "6,20"]
+    assert p.secciones.isTabEnabled(p.secciones.indexOf(t))
+
+
+def test_sin_grupos_ni_examen(qtbot, con):  # noqa: F811
+    from pynotas.servicios import cursos as servicio
+    from pynotas.ui.editor_esquema import EditorEsquema
+
+    curso_id = nuevo_curso(con, "3003")
+    editor = EditorEsquema(con, curso_id)
+    examen = next(n.clave for n in editor.esquema.nodos() if n.nombre == "Examen final")
+    editor.configurar_examen(examen, eximicion=False, nota_requerida=False)
+    del servicio
+    p = abrir(qtbot, con, curso_id)
+    assert not p.secciones.isTabEnabled(p.secciones.indexOf(p.grupos))
+    assert not p.secciones.isTabEnabled(p.secciones.indexOf(p.examen.parentWidget()))
+
+
+def test_copiar_tabla(qtbot, con, curso):  # noqa: F811
+    from PyQt6.QtGui import QGuiApplication
+
+    p = abrir(qtbot, con, curso[0])
+    p.copiar_tabla()
+    datos = QGuiApplication.clipboard().mimeData()
+    lineas = datos.text().splitlines()
+    assert lineas[0].split("\t")[:2] == ["Evaluación", "Notas"]
+    assert "Solemne 1\t4\t\t\t4,23\t4,95\t1,0\t6,0\t75,0 %" in lineas
+    assert "<th>Evaluación</th>" in datos.html()
+    p.secciones.setCurrentWidget(p.grupos)
+    p.copiar_tabla()
+    assert QGuiApplication.clipboard().text().startswith("Grupo\tIntegrantes")
