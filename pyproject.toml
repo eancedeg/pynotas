@@ -10,6 +10,7 @@ requires-python = ">=3.12"
 dependencies = [
     "openpyxl>=3.1.5",
     "pyqt6>=6.12.1",
+    "pyqt6-charts>=6.12",
 ]
 
 [project.scripts]

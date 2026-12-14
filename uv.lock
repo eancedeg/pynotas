@@ -307,6 +307,7 @@ source = { editable = "." }
 dependencies = [
     { name = "openpyxl" },
     { name = "pyqt6" },
+    { name = "pyqt6-charts" },
 ]
 
 [package.dev-dependencies]
@@ -322,6 +323,7 @@ dev = [
 requires-dist = [
     { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pyqt6", specifier = ">=6.12.1" },
+    { name = "pyqt6-charts", specifier = ">=6.12" },
 ]
 
 [package.metadata.requires-dev]
@@ -348,6 +350,37 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/17/10/bd39e3799aefa74501e4f51f0ccaf05d954dca4d86009140fb54b4c42954/pyqt6-6.12.1-cp310-abi3-manylinux_2_39_aarch64.whl", hash = "sha256:04d189a18acdd8d5d64f3e99152af42381f26761f1e84c049dec317efe5372a9", size = 8517695, upload-time = "2026-11-14T14:52:43.388Z" },
     { url = "https://files.pythonhosted.org/packages/22/a2/9b45fd134614f76ea9ba37dded8e57360a6a8d73407bff6a93bc214aed01/pyqt6-6.12.1-cp310-abi3-win_amd64.whl", hash = "sha256:91c3a6a520f3e35e022bb7e05a6bf7d47d5b25eb0f0d6ca9c734c18d12d470ff", size = 7092507, upload-time = "2026-11-14T14:52:45.497Z" },
     { url = "https://files.pythonhosted.org/packages/01/7a/c7580ca2d2c49753e1f48dab77d4360859e45e8b64e90b6a3c3c2509b241/pyqt6-6.12.1-cp310-abi3-win_arm64.whl", hash = "sha256:86f77dcb30882014fce9fe0912d9d7aed7f20f17b957b7c5fb0ee67410e89870", size = 6120775, upload-time = "2026-11-14T14:52:47.255Z" },
+]
+
+[[package]]
+name = "pyqt6-charts"
+version = "6.12.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyqt6" },
+    { name = "pyqt6-charts-qt6" },
+    { name = "pyqt6-sip" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/91/69/be4c6ac8bc3e0d6700535291623ec846ef8c2f13710b22cd75bd9a3fe0a3/pyqt6_charts-6.12.1.tar.gz", hash = "sha256:ec36de59ef4806d6140ed2f7670c8d769f8cedf88bbcda911753c3accae05216", size = 43817, upload-time = "2026-11-14T14:54:54.548Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/7a/04/ba714472e991e616d77c5eb3b4b2b3092c269598c7e819065ac8eca5737e/pyqt6_charts-6.12.1-cp310-abi3-macosx_14_0_universal2.whl", hash = "sha256:edaf85996557a3502997778488d2bcd9d1c21a6eacdf1df733641123d573a2d5", size = 497684, upload-time = "2026-11-14T14:54:48.423Z" },
+    { url = "https://files.pythonhosted.org/packages/14/d1/3ade1bdddf04ca46b6f5502b5568037c5b87974e813aad21d638e12f7c9f/pyqt6_charts-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl", hash = "sha256:38aaabbf18b6f63ae6e764fd2ce58dc5c1744b1ec4344b3ca2a3c4f81be3ac7a", size = 334087, upload-time = "2026-11-14T14:54:49.721Z" },
+    { url = "https://files.pythonhosted.org/packages/55/bd/ee3eb9d3cde8b1d69e5010233f6e9ed3e509885b3912006bc079fdab9aba/pyqt6_charts-6.12.1-cp310-abi3-manylinux_2_39_aarch64.whl", hash = "sha256:dbd3203ee4f1f8e990099a1f3d53352154691f58b30353116064d9c3d9ca8405", size = 327938, upload-time = "2026-11-14T14:54:50.902Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/b1/0a344dfaee372fbfecb7f6e57ba7f8bf04df1e395f1a40fbeb263e276dfc/pyqt6_charts-6.12.1-cp310-abi3-win_amd64.whl", hash = "sha256:42092edb171433c39270fd622b5721b19cc15ae828a1f5b4b5c2abd2f222eebe", size = 300061, upload-time = "2026-11-14T14:54:52.052Z" },
+    { url = "https://files.pythonhosted.org/packages/88/a2/08b173b8325482b47f96a8a14eadba8fb38e532d839eeba8ca0816e68f39/pyqt6_charts-6.12.1-cp310-abi3-win_arm64.whl", hash = "sha256:39f1269d274736b1af4677af1d57d5d12cc4a4be70baca3027fb410294e8cdac", size = 250498, upload-time = "2026-11-14T14:54:53.481Z" },
+]
+
+[[package]]
+name = "pyqt6-charts-qt6"
+version = "6.12.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a4/e6/4453c26e171200a32bbf1278aa6637a5f313bf06ba071a07a2c6d5dbd50a/pyqt6_charts_qt6-6.12.1-py3-none-macosx_10_14_x86_64.whl", hash = "sha256:27a1f8e486797fbecda576bf1f8ba5d6914f916fe74d7a0525dbbbcc3a60ef67", size = 881181, upload-time = "2026-11-24T21:16:07.34Z" },
+    { url = "https://files.pythonhosted.org/packages/3f/09/e18de36ad3e2009641834bdc27ed7e6b578b67d9bff4718c73c04df81202/pyqt6_charts_qt6-6.12.1-py3-none-macosx_11_0_arm64.whl", hash = "sha256:b1c4be6f9d96c3278e0653522146c77c7069d622641f50ff08e0d81ee2c4d62b", size = 766392, upload-time = "2026-11-24T21:16:09.655Z" },
+    { url = "https://files.pythonhosted.org/packages/a2/53/6da1fee6475bc48f8e9f83c69b49abe321be348e15e2bc7df65079619258/pyqt6_charts_qt6-6.12.1-py3-none-manylinux_2_34_x86_64.whl", hash = "sha256:d929f9c24e3c7abac719952a560c82fa87b0fb744bf1bb1746a033de3b7ef3d6", size = 1002571, upload-time = "2026-11-24T21:16:11.455Z" },
+    { url = "https://files.pythonhosted.org/packages/81/ae/40079e272614d20d29e5358add3be36de12da27eece86c705542d9386fbc/pyqt6_charts_qt6-6.12.1-py3-none-manylinux_2_39_aarch64.whl", hash = "sha256:cb4e73744db71275103e62fed6364c1ce63d9b326f350e8023ff5ef8970794d0", size = 1026517, upload-time = "2026-11-24T21:16:14.098Z" },
+    { url = "https://files.pythonhosted.org/packages/f8/e0/43e011384f89bea388fb8fb6d0a60d4733b2bda1ce5821f0e6721c0d7b8d/pyqt6_charts_qt6-6.12.1-py3-none-win_amd64.whl", hash = "sha256:38e5c5b498d548ca236ccace09a229837bc0d24c7424d523d7512d8c5c70a489", size = 869107, upload-time = "2026-11-24T21:16:15.906Z" },
+    { url = "https://files.pythonhosted.org/packages/b4/df/f73f3c12f72d6f71f6a355c61ee8cc7e17d761798d8ad6040570b3371e34/pyqt6_charts_qt6-6.12.1-py3-none-win_arm64.whl", hash = "sha256:e23427b0ec4c317fabb2e05e54369e87e279312bde2be6817ffa61e1fa876470", size = 771095, upload-time = "2026-11-24T21:16:17.392Z" },
 ]
 
 [[package]]

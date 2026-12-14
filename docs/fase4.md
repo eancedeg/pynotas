@@ -56,7 +56,7 @@ src/pynotas/
 | --- | --- | --- |
 | 1 | Cálculos en `Decimal`: promedio, mediana, desviación, tramos, aprobación | pytest |
 | 2 | Servicio: valores por columna (sin nota, incompletos, eximidos), comparación, examen y grupos | pytest |
-| 3 | Agregar `PyQt6-Charts` y comprobar que entra al ejecutable de PyInstaller | a mano |
+| 3 | Agregar `PyQt6-Charts` y comprobar que entra al ejecutable de PyInstaller (hecho en Linux: PyInstaller lo incluye solo, sin bibliotecas faltantes; agrega unos 3,4 MB; Windows queda por probar con el instalador) | a mano |
 | 4 | Pestaña Estadísticas: árbol, indicadores, torta e histograma | pytest-qt |
 | 5 | Comparación de evaluaciones, examen y grupos; «Copiar tabla» | pytest-qt |
 | ✔ | Revisar las estadísticas de un curso real contra la planilla | a mano |
