@@ -199,3 +199,55 @@ def test_curso_sin_esquema(qtbot, con):
 def test_items_marcables(abrir_pestana):
     p = abrir_pestana()
     assert all(i.flags() & Qt.ItemFlag.ItemIsUserCheckable for i in p._items())
+
+
+class TestHistorial:
+    def test_copiar_y_guardar_quedan_en_el_historial(self, abrir_pestana, curso, tmp_path):
+        dialogos = DialogosFalsos(elegir_ruta_para_guardar=tmp_path / "x")
+        p = abrir_pestana(dialogos)
+        avisos = []
+        p.modificado.connect(lambda: avisos.append(1))
+        p.marcar(clave(curso[1], "Solemne 1"))
+        p.copiar()
+        p.guardar("pdf")
+        assert p.historial.topLevelItemCount() == 2
+        assert [p.historial.topLevelItem(i).text(1) for i in range(2)] == ["PDF", "Chamilo"]
+        assert p.historial.topLevelItem(0).text(2) == "Solemne 1"
+        assert avisos == [1, 1]
+        assert p.item_de(clave(curso[1], "Solemne 1")).text(1).startswith("✔")
+        assert p.item_de(clave(curso[1], "Solemne 2")).text(1) == ""
+
+    def test_solo_lectura_no_registra(self, qtbot, con, curso):
+        p = PestanaPublicar(DialogosFalsos())
+        qtbot.addWidget(p)
+        p.cargar(con, curso[0], solo_lectura=True)
+        p.marcar(pub.FINAL)
+        p.copiar()
+        assert p.historial.topLevelItemCount() == 0
+
+    def test_repetir_una_publicacion(self, abrir_pestana, curso):
+        p = abrir_pestana()
+        p.marcar(clave(curso[1], "Solemne 1"), pub.FINAL)
+        p.incluir.setChecked(True)
+        p.copiar()
+        p.desmarcar_todo()
+        p.incluir.setChecked(False)
+        p.repetir(p.historial.topLevelItem(0))
+        assert encabezados(p) == ["RUT", "Solemne 1", "Nota final"]
+        assert p.incluir.isChecked()
+
+    def test_quitar_del_historial(self, abrir_pestana, curso):
+        dialogos = DialogosFalsos(confirmar=True)
+        p = abrir_pestana(dialogos)
+        p.marcar(pub.FINAL)
+        p.copiar()
+        p.quitar(p.historial.topLevelItem(0))
+        assert p.historial.topLevelItemCount() == 0
+        assert p.item_de(pub.FINAL).text(1) == ""
+
+    def test_quitar_cancelado(self, abrir_pestana, curso):
+        p = abrir_pestana(DialogosFalsos(confirmar=False))
+        p.marcar(pub.FINAL)
+        p.copiar()
+        p.quitar(p.historial.topLevelItem(0))
+        assert p.historial.topLevelItemCount() == 1

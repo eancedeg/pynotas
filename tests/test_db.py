@@ -344,7 +344,9 @@ def test_migra_una_base_de_la_version_1(tmp_path):
     from pynotas.db.conexion import _script_esquema
 
     script_v1 = re.sub(r"\n\s*capacidad INTEGER[^\n]*", "", _script_esquema())
-    script_v1 = script_v1.replace("PRAGMA user_version = 2;", "PRAGMA user_version = 1;")
+    script_v1 = script_v1.replace(
+        f"PRAGMA user_version = {VERSION_ESQUEMA};", "PRAGMA user_version = 1;"
+    )
     ruta = tmp_path / "notas.db"
     vieja = sqlite3.connect(ruta)
     vieja.executescript(script_v1)
@@ -357,10 +359,52 @@ def test_migra_una_base_de_la_version_1(tmp_path):
     vieja.close()
 
     con = abrir(ruta)
-    assert con.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert con.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA
     assert dict(con.execute("SELECT numero, capacidad FROM grupo").fetchone()) == {
         "numero": 1, "capacidad": None,
     }  # fmt: skip
     with pytest.raises(sqlite3.IntegrityError):
         con.execute("UPDATE grupo SET capacidad = 0")
     con.close()
+
+
+def test_migra_el_historial_de_publicaciones_de_la_version_2(tmp_path):
+    """La tabla publicacion de la versión 2 se rehace con los formatos nuevos, sin perder filas."""
+    import sqlite3
+
+    from pynotas.db.conexion import _script_esquema
+
+    viejo = """CREATE TABLE publicacion (
+  id INTEGER PRIMARY KEY,
+  curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
+  fecha TEXT NOT NULL DEFAULT (datetime('now')),
+  evaluaciones TEXT NOT NULL CHECK (json_valid(evaluaciones)),
+  formato TEXT NOT NULL CHECK (formato IN ('html','xlsx','pdf','csv'))
+) STRICT;"""
+    script = _script_esquema()
+    inicio = script.index("CREATE TABLE publicacion (")
+    fin = script.index(") STRICT;", inicio) + len(") STRICT;")
+    script_v2 = script[:inicio] + viejo + script[fin:]
+    script_v2 = script_v2.replace(
+        f"PRAGMA user_version = {VERSION_ESQUEMA};", "PRAGMA user_version = 2;"
+    )
+    ruta = tmp_path / "notas.db"
+    vieja = sqlite3.connect(ruta)
+    vieja.executescript(script_v2)
+    vieja.execute("INSERT INTO curso (asignatura, nrc, semestre) VALUES ('X', '1', '2026-2')")
+    vieja.execute(
+        "INSERT INTO publicacion (curso_id, fecha, evaluaciones, formato) "
+        "VALUES (1, '2026-10-01 10:00:00', '[\"e1\"]', 'pdf')"
+    )
+    vieja.commit()
+    vieja.close()
+
+    con = abrir(ruta)
+    assert con.execute("PRAGMA user_version").fetchone()[0] == VERSION_ESQUEMA
+    fila = dict(con.execute("SELECT * FROM publicacion").fetchone())
+    assert fila["formato"] == "pdf" and fila["estudiantes"] == 0 and fila["provisorios"] == 0
+    con.execute(
+        "INSERT INTO publicacion (curso_id, evaluaciones, formato) VALUES (1, '[]', 'chamilo')"
+    )
+    con.execute("DELETE FROM curso")  # sigue borrándose con el curso
+    assert con.execute("SELECT count(*) FROM publicacion").fetchone()[0] == 0

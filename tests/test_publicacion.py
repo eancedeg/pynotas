@@ -232,3 +232,45 @@ class TestDesorden:
         a = pub.armar_publicacion(con, curso[0], [pub.FINAL], azar=random.Random(7))
         b = pub.armar_publicacion(con, curso[0], [pub.FINAL], azar=random.Random(7))
         assert [f.rut for f in a.filas] == [f.rut for f in b.filas]
+
+
+class TestHistorial:
+    def test_registrar_y_listar(self, con, curso):
+        from datetime import datetime
+
+        curso_id, esquema, _ = curso
+        s1 = clave(esquema, "Solemne 1")
+        p = pub.armar_publicacion(con, curso_id, [s1, pub.FINAL])
+        pub.registrar(con, curso_id, p, "chamilo")
+        p2 = pub.armar_publicacion(con, curso_id, [pub.NP], incluir_provisorios=True)
+        pub.registrar(con, curso_id, p2, "pdf")
+        historial = pub.historial(con, curso_id)
+        assert [r.formato for r in historial] == ["pdf", "chamilo"]  # la más reciente primero
+        assert historial[1].columnas == [(s1, "Solemne 1"), (pub.FINAL, "Nota final")]
+        assert historial[1].estudiantes == len(p.filas) and not historial[1].provisorios
+        assert historial[0].provisorios
+        assert isinstance(historial[0].fecha, datetime)
+        ultimas = pub.ultima_por_columna(con, curso_id)
+        assert set(ultimas) == {s1, pub.FINAL, pub.NP}
+
+    def test_quitar_del_historial(self, con, curso):
+        curso_id = curso[0]
+        p = pub.armar_publicacion(con, curso_id, [pub.FINAL])
+        id_ = pub.registrar(con, curso_id, p, "csv")
+        pub.quitar_del_historial(con, id_)
+        assert pub.historial(con, curso_id) == []
+
+    def test_formato_desconocido(self, con, curso):
+        from pynotas.db.repos import publicaciones
+
+        with pytest.raises(ValueError, match="Formato desconocido"):
+            publicaciones.registrar(con, curso[0], [], "docx", 0, False)
+
+    def test_lee_registros_de_la_version_2(self, con, curso):
+        con.execute(
+            "INSERT INTO publicacion (curso_id, fecha, evaluaciones, formato) "
+            "VALUES (?, '2026-10-01 10:00:00', '[\"e1\"]', 'pdf')",
+            (curso[0],),
+        )
+        (registro,) = pub.historial(con, curso[0])
+        assert registro.columnas == [("e1", "e1")]

@@ -11,7 +11,7 @@ import sqlite3
 from importlib.resources import files
 from pathlib import Path
 
-VERSION_ESQUEMA = 2
+VERSION_ESQUEMA = 3
 
 # Migraciones: de la versión N a la N + 1. Cada una se aplica en una sola
 # transacción; la base no queda nunca a medio migrar.
@@ -19,6 +19,23 @@ MIGRACIONES = {
     1: """
         ALTER TABLE grupo ADD COLUMN capacidad INTEGER
             CHECK (capacidad IS NULL OR capacidad >= 1);
+    """,
+    # El historial de publicaciones: formato «chamilo» (copiar), estudiantes y provisorios.
+    2: """
+        CREATE TABLE publicacion_v3 (
+          id INTEGER PRIMARY KEY,
+          curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
+          fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),  -- hora local
+          -- [{"clave": "e12", "titulo": "Solemne 1"}, ...]: el título por si el nodo cambia
+          evaluaciones TEXT NOT NULL CHECK (json_valid(evaluaciones)),
+          formato TEXT NOT NULL CHECK (formato IN ('chamilo','html','xlsx','pdf','csv')),
+          estudiantes INTEGER NOT NULL DEFAULT 0,
+          provisorios INTEGER NOT NULL DEFAULT 0 CHECK (provisorios IN (0, 1))
+        ) STRICT;
+        INSERT INTO publicacion_v3 (id, curso_id, fecha, evaluaciones, formato)
+            SELECT id, curso_id, fecha, evaluaciones, formato FROM publicacion;
+        DROP TABLE publicacion;
+        ALTER TABLE publicacion_v3 RENAME TO publicacion;
     """,
 }
 EN_MEMORIA = ":memory:"

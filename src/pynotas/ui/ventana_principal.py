@@ -89,6 +89,7 @@ class VentanaPrincipal(QMainWindow):
         self.pestanas.addTab(self.pestana_resumen, "Resumen")
         self.pestana_publicar = PestanaPublicar(self.dialogos)
         self.pestanas.addTab(self.pestana_publicar, "Publicar")
+        self.pestana_publicar.modificado.connect(self.actualizar_estado)
         # Lo que cambia en una pestaña (retiros, agrupaciones del esquema) se ve en las otras.
         self.pestanas.currentChanged.connect(self._al_cambiar_pestana)
         panel_curso = QWidget()

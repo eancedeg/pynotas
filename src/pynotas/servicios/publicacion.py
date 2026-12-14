@@ -12,10 +12,10 @@ provisorio: por defecto se publica vacío, para no entregar un valor supuesto.
 import random
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
-from pynotas.db.repos import cursos
+from pynotas.db.repos import cursos, publicaciones
 from pynotas.dominio.decimales import formatear, texto_resultado
 from pynotas.dominio.esquema import Esquema, Nodo
 from pynotas.dominio.reglas import Eximicion, NotaRequerida, Regla
@@ -214,3 +214,33 @@ def armar_publicacion(
         curso.titulo, curso.semestre, columnas, filas, incluir_provisorios,
         fecha or date.today(),
     )  # fmt: skip
+
+
+# --- historial -------------------------------------------------------------------------------
+
+
+def registrar(con: sqlite3.Connection, curso_id: int, p: Publicacion, formato: str) -> int:
+    """Anota en el historial que se entregó (copió o guardó) esta publicación."""
+    with con:
+        return publicaciones.registrar(
+            con, curso_id, [(c.clave, c.titulo) for c in p.columnas], formato,
+            len(p.filas), p.incluir_provisorios,
+        )  # fmt: skip
+
+
+def historial(con: sqlite3.Connection, curso_id: int):
+    return publicaciones.listar(con, curso_id)
+
+
+def quitar_del_historial(con: sqlite3.Connection, publicacion_id: int) -> None:
+    with con:
+        publicaciones.eliminar(con, publicacion_id)
+
+
+def ultima_por_columna(con: sqlite3.Connection, curso_id: int) -> dict[str, datetime]:
+    """Clave → cuándo se publicó por última vez (para marcarla en el árbol)."""
+    ultimas: dict[str, datetime] = {}
+    for registro in historial(con, curso_id):  # la más reciente primero
+        for clave in registro.claves:
+            ultimas.setdefault(clave, registro.fecha)
+    return ultimas

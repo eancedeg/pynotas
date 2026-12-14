@@ -1,7 +1,7 @@
 -- Esquema de la base de PyNotas. Debe coincidir con docs/fase1.md.
 -- Las notas, pesos y nota de aprobación se guardan como texto decimal con punto.
 
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 
 CREATE TABLE curso (
   id INTEGER PRIMARY KEY,
@@ -118,7 +118,10 @@ CREATE TABLE importacion (
 CREATE TABLE publicacion (
   id INTEGER PRIMARY KEY,
   curso_id INTEGER NOT NULL REFERENCES curso(id) ON DELETE CASCADE,
-  fecha TEXT NOT NULL DEFAULT (datetime('now')),
+  fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),  -- hora local
+  -- [{"clave": "e12", "titulo": "Solemne 1"}, ...]: el título por si el nodo cambia
   evaluaciones TEXT NOT NULL CHECK (json_valid(evaluaciones)),
-  formato TEXT NOT NULL CHECK (formato IN ('html','xlsx','pdf','csv'))
+  formato TEXT NOT NULL CHECK (formato IN ('chamilo','html','xlsx','pdf','csv')),
+  estudiantes INTEGER NOT NULL DEFAULT 0,
+  provisorios INTEGER NOT NULL DEFAULT 0 CHECK (provisorios IN (0, 1))
 ) STRICT;

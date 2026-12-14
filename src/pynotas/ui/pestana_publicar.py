@@ -57,8 +57,13 @@ def nombre_de_archivo(publicacion: pub.Publicacion, nrc: str) -> str:
     return f"Notas-NRC{nrc}-{limpio}"[:120]
 
 
+NOMBRES_FORMATO = {"chamilo": "Chamilo", **salida.FORMATOS}
+_COLOR_PUBLICADA = QColor("#146c43")
+
+
 class PestanaPublicar(QWidget):
     publicado = pyqtSignal()  # se copió o guardó una publicación
+    modificado = pyqtSignal()  # cambió el historial (hay algo que Guardar)
 
     def __init__(self, dialogos: Dialogos, parent=None):
         super().__init__(parent)
@@ -72,6 +77,10 @@ class PestanaPublicar(QWidget):
 
         self.arbol = QTreeWidget()
         self.arbol.setHeaderHidden(True)
+        self.arbol.setColumnCount(2)  # nombre · cuándo se publicó por última vez
+        self.arbol.header().setStretchLastSection(False)
+        self.arbol.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.arbol.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.arbol.itemChanged.connect(self._al_marcar)
         izquierda = QWidget()
         capa = QVBoxLayout(izquierda)
@@ -81,6 +90,17 @@ class PestanaPublicar(QWidget):
         self.boton_ninguna = QPushButton("Desmarcar todo")
         self.boton_ninguna.clicked.connect(self.desmarcar_todo)
         capa.addWidget(self.boton_ninguna)
+        capa.addWidget(QLabel("<b>Ya publicado</b>"))
+        self.historial = QTreeWidget()
+        self.historial.setHeaderLabels(["Fecha", "Cómo", "Columnas"])
+        self.historial.setRootIsDecorated(False)
+        self.historial.setToolTip(
+            "Doble clic: marca de nuevo esas columnas · clic derecho: quitar del historial"
+        )
+        self.historial.itemDoubleClicked.connect(lambda item, _c: self.repetir(item))
+        self.historial.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.historial.customContextMenuRequested.connect(self._menu_historial)
+        capa.addWidget(self.historial)
 
         self.titulo = QLabel()
         self.titulo.setWordWrap(True)
@@ -137,7 +157,7 @@ class PestanaPublicar(QWidget):
         divisor.addWidget(izquierda)
         divisor.addWidget(derecha)
         divisor.setStretchFactor(1, 3)
-        divisor.setSizes([260, 800])
+        divisor.setSizes([340, 760])
         capa = QVBoxLayout(self)
         capa.addWidget(divisor)
 
@@ -150,12 +170,14 @@ class PestanaPublicar(QWidget):
             self._orden = []
         self.con, self.curso_id, self.solo_lectura = con, curso_id, solo_lectura
         self._llenar_arbol(self._marcadas.get(curso_id, set()))
+        self._llenar_historial()
         self._mostrar_estado(None)
         self.actualizar()
 
     def limpiar(self) -> None:
         self.con = self.curso_id = self.publicacion = None
         self.arbol.clear()
+        self.historial.clear()
         self.tabla.clear()
         self.tabla.setRowCount(0)
         self.tabla.setColumnCount(0)
@@ -192,7 +214,88 @@ class PestanaPublicar(QWidget):
             if clave in elegibles:
                 otras.addChild(marcable(elegibles[clave].titulo, clave))
         self.arbol.expandAll()
+        self._marcar_publicadas()
         self.arbol.blockSignals(False)
+
+    def _marcar_publicadas(self) -> None:
+        """Junto a cada columna, cuándo se publicó por última vez."""
+        ultimas = pub.ultima_por_columna(self.con, self.curso_id)
+        bloqueado = self.arbol.blockSignals(True)
+        for item in self._items():
+            fecha = ultimas.get(item.data(0, _CLAVE))
+            item.setText(1, "" if fecha is None else f"✔ {fecha:%d-%m}")
+            item.setForeground(1, QBrush(_COLOR_PUBLICADA))
+            item.setToolTip(
+                1, "" if fecha is None else f"Publicada por última vez el {fecha:%d-%m-%Y %H:%M}"
+            )
+        self.arbol.blockSignals(bloqueado)
+
+    def _llenar_historial(self) -> None:
+        self.historial.clear()
+        for r in pub.historial(self.con, self.curso_id):
+            item = QTreeWidgetItem(
+                [f"{r.fecha:%d-%m-%Y %H:%M}", NOMBRES_FORMATO.get(r.formato, r.formato),
+                 ", ".join(r.titulos)]
+            )  # fmt: skip
+            item.setData(0, _CLAVE, r)
+            detalle = f"{r.estudiantes} estudiantes"
+            if r.provisorios:
+                detalle += " · con resultados provisorios (notas faltantes como 1,0)"
+            item.setToolTip(2, f"{', '.join(r.titulos)}\n{detalle}")
+            self.historial.addTopLevelItem(item)
+        for c in range(2):
+            self.historial.resizeColumnToContents(c)
+
+    def repetir(self, item: QTreeWidgetItem) -> None:
+        """Marca de nuevo las columnas de una publicación anterior."""
+        registro = item.data(0, _CLAVE)
+        existentes = {i.data(0, _CLAVE) for i in self._items()}
+        claves = [c for c in registro.claves if c in existentes]
+        self.arbol.blockSignals(True)
+        for i in self._items():
+            i.setCheckState(
+                0, Qt.CheckState.Checked if i.data(0, _CLAVE) in claves else Qt.CheckState.Unchecked
+            )
+        self.arbol.blockSignals(False)
+        self.incluir.setChecked(registro.provisorios)
+        self.actualizar()
+        faltan = len(registro.claves) - len(claves)
+        aviso = f" ({faltan} ya no existe en el esquema)" if faltan else ""
+        self._mostrar_estado(f"Marcadas las columnas del {registro.fecha:%d-%m-%Y}{aviso}.")
+
+    def _menu_historial(self, punto) -> None:
+        item = self.historial.itemAt(punto)
+        if item is None:
+            return
+        menu = QMenu(self)
+        menu.addAction("Marcar estas columnas", lambda: self.repetir(item))
+        quitar = menu.addAction("Quitar del historial…", lambda: self.quitar(item))
+        quitar.setEnabled(not self.solo_lectura)
+        menu.exec(self.historial.viewport().mapToGlobal(punto))
+
+    def quitar(self, item: QTreeWidgetItem) -> None:
+        registro = item.data(0, _CLAVE)
+        if not self.dialogos.confirmar(
+            "Quitar del historial",
+            f"¿Quitar la publicación del {registro.fecha:%d-%m-%Y %H:%M} "
+            f"({', '.join(registro.titulos)}) del historial?",
+            "Quitar",
+        ):
+            return
+        pub.quitar_del_historial(self.con, registro.id)
+        self._despues_de_registrar()
+
+    def _registrar(self, formato: str) -> None:
+        """Anota la publicación en el historial (salvo en solo lectura)."""
+        if self.solo_lectura or self.publicacion is None:
+            return
+        pub.registrar(self.con, self.curso_id, self.publicacion, formato)
+        self._despues_de_registrar()
+
+    def _despues_de_registrar(self) -> None:
+        self._llenar_historial()
+        self._marcar_publicadas()
+        self.modificado.emit()
 
     def _items(self) -> list[QTreeWidgetItem]:
         pila = [self.arbol.topLevelItem(i) for i in range(self.arbol.topLevelItemCount())]
@@ -310,6 +413,7 @@ class PestanaPublicar(QWidget):
         datos.setHtml(html)  # pegar en el editor: tabla
         datos.setText(html)  # pegar en «Código fuente»: el HTML
         QGuiApplication.clipboard().setMimeData(datos)
+        self._registrar("chamilo")
         self._mostrar_estado(
             "✔ Copiada. En el anuncio de Chamilo, pégala con Ctrl+V (o en «Código fuente»)."
         )
@@ -330,6 +434,7 @@ class PestanaPublicar(QWidget):
         except OSError as error:
             self._mostrar_estado(f"No se guardó: {error}", error=True)
             return None
+        self._registrar(formato)
         self._mostrar_estado(f"✔ Guardado en {destino}")
         self.publicado.emit()
         return destino
