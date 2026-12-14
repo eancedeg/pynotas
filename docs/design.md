@@ -147,7 +147,7 @@ La ventana principal tiene una barra lateral con los cursos agrupados por semest
 | Notas | Elegir una rama del árbol a la izquierda (Solemnes, Laboratorio, Proyecto…) e ingresar sus notas a la derecha; las grupales, una vez por grupo | 2 |
 | Resumen | NP, eximición, nota requerida y nota final por estudiante, con el detalle del cálculo | 2 |
 | Publicar notas | Listado anónimo por RUT, desordenado, con las evaluaciones elegidas | 3 |
-| Exportar | Excel con las notas a 1 decimal en el orden del sistema de la universidad | 3 |
+| Excel del curso | Excel con todas las pestañas, como respaldo antes de eliminar el curso (no hay exportación a un sistema de la universidad) | 3 |
 | Estadísticas | Promedios, distribución y aprobación por evaluación | 4 |
 
 **Pantalla de grupos.** Los grupos se forman cuando el curso ya empezó, así que esta pantalla trabaja sobre estudiantes ya inscritos:
@@ -164,7 +164,7 @@ La ventana principal tiene una barra lateral con los cursos agrupados por semest
 
 1. Se marcan en el árbol las evaluaciones a publicar (por ejemplo, solo Solemne 2 y Recuperativa, o la NP con la nota requerida).
 2. La aplicación arma una tabla con el RUT completo y esas columnas, sin nombres ni correos, y la desordena con `random.SystemRandom`. Cada publicación sale en un orden distinto, así que nadie puede deducir identidades comparando dos listados.
-3. Una vista previa muestra exactamente lo que verán los estudiantes antes de guardarlo como HTML, Excel, PDF o CSV para subirlo al aula virtual. El HTML se genera con pandas (\`DataFrame.to\_html\`) en un archivo único con su estilo incluido, listo para pegar o adjuntar, con el título del curso, las evaluaciones publicadas y la fecha.
+3. Una vista previa muestra exactamente lo que verán los estudiantes. «Copiar para Chamilo» deja la tabla en el portapapeles para pegarla en un anuncio del aula virtual (Chamilo), con los estilos en cada etiqueta, el título del curso, las evaluaciones publicadas y la fecha. También se puede guardar como HTML, Excel, PDF o CSV. Detalle en `docs/fase3.md`.
 4. Cada publicación queda registrada (fecha y evaluaciones incluidas), para saber qué notas ya se entregaron.
 
 ## Fases de desarrollo

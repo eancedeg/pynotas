@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Instrucciones
 
-- Antes de implementar algo nuevo, consulta `docs/design.md` y el plan de la fase en curso (`docs/fase1.md`).
+- Antes de implementar algo nuevo, consulta `docs/design.md` y el plan de la fase en curso (`docs/fase3.md`).
 - Usa `uv run` para ejecutar y `uv run pytest` para las pruebas.
 - Nunca uses `float` para notas: siempre `decimal.Decimal` con `ROUND_HALF_UP`.
 - Las pruebas usan datos anonimizados (RUT ficticios, sin nombres).
